@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using IronBrew2.Bytecode_Library.IR;
 using IronBrew2.Obfuscator;
+using IronBrew2.Obfuscator.Encryption;
 
 namespace IronBrew2.Bytecode_Library.Bytecode
 {
@@ -11,23 +12,30 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 	{
 		private ObfuscationContext _context;
 		private ObfuscationSettings _settings;
-		private Random _r = new Random();
-		private Encoding _fuckingLua = Encoding.GetEncoding(28591);
+		private Encoding _latin1 = Encoding.Latin1;
+		private XorKeystream _keystream;
 
 		public Serializer(ObfuscationContext context, ObfuscationSettings settings)
 		{
 			_context = context;
 			_settings = settings;
 		}
-		
-		public byte[] SerializeLChunk(Chunk chunk, bool factorXor = true)
+
+		public byte[] SerializeLChunk(Chunk chunk)
+		{
+			_keystream = new XorKeystream(_context.XorSeed, _context.XorKeyA, _context.XorKeyB,
+				_context.XorMul, _context.XorAdd);
+			return SerializeLChunk(chunk, true);
+		}
+
+		private byte[] SerializeLChunk(Chunk chunk, bool factorXor)
 		{
 			List<byte> bytes = new List<byte>();
 
 			void WriteByte(byte b)
 			{
 				if (factorXor)
-					b ^= (byte) (_context.PrimaryXorKey);
+					b ^= _keystream.Next();
 				
 				bytes.Add(b);
 			}
@@ -37,13 +45,14 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 				if (!BitConverter.IsLittleEndian && checkEndian)
 					b = Enumerable.Reverse(b).ToArray();
 
-				bytes.AddRange(b.Select(i =>
-				                        {
-					                        if (factorXor)
-						                        i ^= (byte) (_context.PrimaryXorKey);
-					                        
-					                        return i;
-				                        }));
+				foreach (byte raw in b)
+				{
+					byte value = raw;
+					if (factorXor)
+						value ^= _keystream.Next();
+
+					bytes.Add(value);
+				}
 			}
 			
 			void WriteInt32(int i) =>
@@ -57,7 +66,7 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 			
 			void WriteString(string s)
 			{
-				byte[] sBytes = _fuckingLua.GetBytes(s);
+				byte[] sBytes = _latin1.GetBytes(s);
 				
 				WriteInt32(sBytes.Length);
 				Write(sBytes, false);
@@ -70,7 +79,7 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 			{
 				if (inst.InstructionType == InstructionType.Data)
 				{
-					WriteByte(1);
+					WriteByte((byte) (1 << (_context.DescriptorDataStart - 1)));
 					return;
 				}
 				inst.UpdateRegisters();
@@ -86,10 +95,14 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 					virtualOpcode?.Mutate(inst);
 				}
 
-				int t = (int)inst.InstructionType;
+				int t = _context.InstructionTypeMapping[(int)inst.InstructionType];
 				int m = (int)inst.ConstantMask;
-				WriteByte((byte)((t << 1) | (m << 3)));
-				WriteInt16((short)opCode);
+
+				int descriptor = (t << (_context.DescriptorTypeStart - 1)) |
+				                 (m << (_context.DescriptorMaskStart - 1));
+
+				WriteByte((byte) descriptor);
+				WriteInt16((short)((opCode * _context.EnumMultiplier + _context.EnumOffset) & 0xFFFF));
 				WriteInt16((short)inst.A);
 				
 				int b = inst.B;
@@ -98,11 +111,11 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 				switch (inst.InstructionType)
 				{
 					case InstructionType.AsBx:
-						b += 1 << 16;
+						b += _context.AsBxBias;
 						WriteInt32(b);
 						break;
 					case InstructionType.AsBxC:
-						b += 1 << 16;
+						b += _context.AsBxBias;
 						WriteInt32(b);
 						WriteInt16((short)c);
 						break;
@@ -122,7 +135,7 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 			WriteInt32(chunk.Constants.Count);
 			foreach (Constant c in chunk.Constants)
 			{
-				WriteByte((byte)_context.ConstantMapping[(int)c.Type]);
+				WriteInt16((short)_context.ConstantMapping[(int)c.Type]);
 				switch (c.Type)
 				{
 					case ConstantType.Boolean:

@@ -44,7 +44,6 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 		//Custom VM opcodes
 		SetTop,
 		PushStack,
-		NewStack,
-		SetFenv
+		NewStack
 	}
 }

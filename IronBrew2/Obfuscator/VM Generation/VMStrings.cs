@@ -19,6 +19,8 @@ local BitXOR = bit and bit.bxor or function(a,b)
     return c
 end
 
+XOR_KEY_SETUP
+
 local function gBit(Bit, Start, End)
 	if End then
 		local Res = (Bit / 2 ^ (Start - 1)) % 2 ^ ((End - 1) - (Start - 1) + 1);
@@ -34,17 +36,17 @@ local Pos = 1;
 local function gBits32()
     local W, X, Y, Z = Byte(ByteString, Pos, Pos + 3);
 
-	W = BitXOR(W, XOR_KEY)
-	X = BitXOR(X, XOR_KEY)
-	Y = BitXOR(Y, XOR_KEY)
-	Z = BitXOR(Z, XOR_KEY)
+	W = BitXOR(W, NextKey())
+	X = BitXOR(X, NextKey())
+	Y = BitXOR(Y, NextKey())
+	Z = BitXOR(Z, NextKey())
 
     Pos	= Pos + 4;
     return (Z*16777216) + (Y*65536) + (X*256) + W;
 end;
 
 local function gBits8()
-    local F = BitXOR(Byte(ByteString, Pos, Pos), XOR_KEY);
+    local F = BitXOR(Byte(ByteString, Pos, Pos), NextKey());
     Pos = Pos + 1;
     return F;
 end;
@@ -52,8 +54,8 @@ end;
 local function gBits16()
     local W, X = Byte(ByteString, Pos, Pos + 2);
 
-	W = BitXOR(W, XOR_KEY)
-	X = BitXOR(X, XOR_KEY)
+	W = BitXOR(W, NextKey())
+	X = BitXOR(X, NextKey())
 
     Pos	= Pos + 2;
     return (X*256) + W;
@@ -95,7 +97,7 @@ local function gString(Len)
 
 	local FStr = {}
 	for Idx = 1, #Str do
-		FStr[Idx] = Char(BitXOR(Byte(Sub(Str, Idx, Idx)), XOR_KEY))
+		FStr[Idx] = Char(BitXOR(Byte(Sub(Str, Idx, Idx)), NextKey()))
 	end
 
     return Concat(FStr);
@@ -119,7 +121,7 @@ local function Deserialize()
     local Consts = {}
 
 	for Idx=1, ConstCount do 
-		local Type =gBits8();
+		local Type = gBits16();
 		local Cons;
 	
 		if(Type==CONST_BOOL) then Cons = (gBits8() ~= 0);
@@ -138,6 +140,7 @@ local function Wrap(Chunk, Upvalues, Env)
 	local Params = Chunk[3];
 
 	return function(...)
+		SETFENV_GUARD
 		local Instr  = Instr; 
 		local Proto  = Proto; 
 		local Params = Params;
@@ -169,6 +172,7 @@ local function Wrap(Chunk, Upvalues, Env)
 
 		while true do
 			Inst		= Instr[InstrPoint];
+			if not Inst then CRASH_CALL end;
 			Enum		= Inst[OP_ENUM];";
 
 		public static string VMP3 = @"
@@ -186,6 +190,7 @@ local function Wrap(Chunk, Upvalues, Env)
 	local Params = Chunk[3];
 
 	return function(...)
+		SETFENV_GUARD
 		local InstrPoint = 1;
 		local Top = -1;
 
@@ -219,6 +224,7 @@ local function Wrap(Chunk, Upvalues, Env)
 
 			while true do
 				Inst		= Instr[InstrPoint];
+				if not Inst then CRASH_CALL end;
 				Enum		= Inst[OP_ENUM];";
 		
 		public static string VMP3_LI = @"

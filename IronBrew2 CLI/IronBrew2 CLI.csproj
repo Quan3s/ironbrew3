@@ -3,17 +3,22 @@
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <AssemblyName>IronBrew3</AssemblyName>
-        <TargetFramework>netcoreapp3.1</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <RootNamespace>IronBrew3_CLI</RootNamespace>
-        <LangVersion>8</LangVersion>
+        <LangVersion>latest</LangVersion>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+
+        <!-- Cross-architecture publish targets: x64, ARM64 and ARM32. -->
+        <RuntimeIdentifiers>linux-x64;linux-arm64;linux-arm;win-x64;win-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\IronBrew2\IronBrew2.csproj" />
+        <ProjectReference Include="..\IronBrew2\IronBrew2.csproj" />
     </ItemGroup>
 
     <ItemGroup>
-      <Content Include="..\Lua\**\*" Link="Lua\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+        <Content Include="..\Lua\**\*" Link="Lua\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
 
 </Project>

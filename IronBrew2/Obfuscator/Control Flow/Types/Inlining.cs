@@ -130,6 +130,11 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 				}
 			}
 
+			// Keep the inliner useful but bounded: a decryptor with hundreds of
+			// call sites must not be duplicated at every one of them.
+			if (calls.Count > 8)
+				return false;
+
 			return res;
 		}
 

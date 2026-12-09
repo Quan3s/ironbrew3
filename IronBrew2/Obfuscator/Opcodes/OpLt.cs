@@ -15,8 +15,7 @@ namespace IronBrew2.Obfuscator.Opcodes
 		{
 			instruction.A = instruction.B;
 			
-			instruction.B = instruction.PC + instruction.Chunk.Instructions[instruction.PC + 1].B + 2;
-			instruction.InstructionType = InstructionType.AsBxC;
+			UpdateNextInstruction(instruction);
 		}
 	}
 	
@@ -32,8 +31,7 @@ namespace IronBrew2.Obfuscator.Opcodes
 		{
 			instruction.A = instruction.B - 255;
 			
-			instruction.B = instruction.PC + instruction.Chunk.Instructions[instruction.PC + 1].B + 2;
-			instruction.InstructionType = InstructionType.AsBxC;
+			UpdateNextInstruction(instruction);
 			instruction.ConstantMask |= InstructionConstantMask.RA;
 		}
 	}
@@ -51,8 +49,7 @@ namespace IronBrew2.Obfuscator.Opcodes
 			instruction.A = instruction.B;
 			instruction.C -= 255;
 
-			instruction.B = instruction.PC + instruction.Chunk.Instructions[instruction.PC + 1].B + 2;
-			instruction.InstructionType = InstructionType.AsBxC;
+			UpdateNextInstruction(instruction);
 			instruction.ConstantMask |= InstructionConstantMask.RC;
 		}
 	}
@@ -70,8 +67,7 @@ namespace IronBrew2.Obfuscator.Opcodes
 			instruction.A = instruction.B - 255;
 			instruction.C -= 255;
 
-			instruction.B = instruction.PC + instruction.Chunk.Instructions[instruction.PC + 1].B + 2;
-			instruction.InstructionType = InstructionType.AsBxC;
+			UpdateNextInstruction(instruction);
 			instruction.ConstantMask |= InstructionConstantMask.RA | InstructionConstantMask.RC;
 		}
 	}

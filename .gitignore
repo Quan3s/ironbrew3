@@ -1,6 +1,7 @@
-
-IronBrew2 CLI/obj/
-
-IronBrew2/obj/
-
-.idea/.idea.IronBrew2_Core/.idea/
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+artifacts/

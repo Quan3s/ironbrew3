@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using IronBrew2.Bytecode_Library.Bytecode;
 using IronBrew2.Bytecode_Library.IR;
+using IronBrew2.Luau;
 using IronBrew2.Obfuscator;
 using IronBrew2.Obfuscator.Control_Flow;
 using IronBrew2.Obfuscator.Encryption;
@@ -16,8 +17,7 @@ namespace IronBrew2
 {
 	public static class IB2
 	{
-		public static Random Random = new Random();
-		private static Encoding _fuckingLua = Encoding.GetEncoding(28591);
+		private static Encoding _fuckingLua = Encoding.Latin1;
 
 		private static string GetApplicationDirectory()
 		{
@@ -79,6 +79,40 @@ namespace IronBrew2
 			return standardOutput.Result + standardError.Result;
 		}
 
+		private static string CompileLuau(string path, string source, string compiler, int optimizationLevel)
+		{
+			string sourcePath = Path.Combine(path, "input.luau");
+			string bytecodePath = Path.Combine(path, "input.luau.bc");
+
+			File.WriteAllText(sourcePath, source, _fuckingLua);
+
+			Process process = new Process
+			{
+				StartInfo =
+				{
+					FileName = compiler,
+					Arguments = "--binary -O" + optimizationLevel + " -g0 \"" + sourcePath + "\"",
+					UseShellExecute = false,
+					RedirectStandardOutput = true,
+					RedirectStandardError = true
+				}
+			};
+
+			process.Start();
+			Task<string> errorTask = process.StandardError.ReadToEndAsync();
+
+			using (FileStream output = File.Create(bytecodePath))
+				process.StandardOutput.BaseStream.CopyTo(output);
+
+			process.WaitForExit();
+			string error = errorTask.Result;
+
+			if (process.ExitCode != 0 || !File.Exists(bytecodePath))
+				throw new Exception("Luau compiler failed: " + error);
+
+			return bytecodePath;
+		}
+
 		public static bool Obfuscate(string path, string input, ObfuscationSettings settings, out string error)
 		{
 			try
@@ -87,114 +121,134 @@ namespace IronBrew2
 				Directory.CreateDirectory(path);
 
 				string applicationDirectory = GetApplicationDirectory();
-				string luac = FindLuaExecutable(applicationDirectory, "luac", "luac5.1");
-				string luajit = FindLuaExecutable(applicationDirectory, "luajit");
 				string minifier = Path.Combine(applicationDirectory, "Lua", "Minifier", "luasrcdiet.lua");
 
 				if (!File.Exists(minifier))
 					throw new FileNotFoundException("Lua minifier script not found.", minifier);
 
-				string l = Path.Combine(path, "luac.out");
-
 				if (!File.Exists(input))
 					throw new Exception("Invalid input file.");
 
-				Console.WriteLine("Checking file...");
-				if (File.Exists(l))
+				bool isLuau = settings.UseLuau ||
+				              string.Equals(Path.GetExtension(input), ".luau", StringComparison.OrdinalIgnoreCase);
+
+				Chunk lChunk;
+
+				if (isLuau)
+				{
+					Console.WriteLine("Compiling Luau...");
+
+					string source = new ConstantEncryption(settings, File.ReadAllText(input, _fuckingLua)).EncryptStrings();
+					string luauCompiler = FindLuaExecutable(applicationDirectory, settings.LuauCompilerPath ?? "luau-compile");
+					string luauBytecode = CompileLuau(path, source, luauCompiler, settings.LuauOptimizationLevel);
+
+					LuauBytecodeFile luauFile = LuauDeserializer.Deserialize(File.ReadAllBytes(luauBytecode));
+					lChunk = new LuauTranslator(luauFile, settings).Translate();
+				}
+				else
+				{
+					string luac = FindLuaExecutable(applicationDirectory, "luac", "luac5.1");
+					string luajit = FindLuaExecutable(applicationDirectory, "luajit");
+
+					string l = Path.Combine(path, "luac.out");
+
+					Console.WriteLine("Checking file...");
+					if (File.Exists(l))
+						File.Delete(l);
+
+					Process proc = new Process
+					       {
+						       StartInfo =
+						       {
+							       FileName  = luac,
+							       Arguments = "-o \"" + l + "\" \"" + input + "\"",
+							       UseShellExecute = false,
+							       RedirectStandardError = true,
+							       RedirectStandardOutput = true
+						       }
+					       };
+
+					string err = "";
+
+					proc.Start();
+					err = ReadProcessOutput(proc);
+
+					if (proc.ExitCode != 0 || !File.Exists(l))
+					{
+						error = string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err;
+						return false;
+					}
+
 					File.Delete(l);
-				
-				Process proc = new Process
-				       {
-					       StartInfo =
+					string t0 = Path.Combine(path, "t0.lua");
+
+					Console.WriteLine("Stripping comments...");
+					if (File.Exists(t0))
+						File.Delete(t0);
+					err = "";
+
+					proc = new Process
 					       {
-						       FileName  = luac,
-						       Arguments = "-o \"" + l + "\" \"" + input + "\"",
-						       UseShellExecute = false,
-						       RedirectStandardError = true,
-						       RedirectStandardOutput = true
-					       }
-				       };
+						       StartInfo =
+						       {
+							       FileName = luajit,
+							       Arguments =
+								       "\"" + minifier + "\" --noopt-whitespace --noopt-emptylines --noopt-numbers --noopt-locals --noopt-strings --opt-comments \"" +
+								       input                                                       +
+								       "\" -o \""                                                  + t0 + "\"",
+							       UseShellExecute        = false,
+							       RedirectStandardError  = true,
+							       RedirectStandardOutput = true
+						       }
+					       };
 
-				string err = "";
-				
-				proc.Start();
-				err = ReadProcessOutput(proc);
+					proc.Start();
+					err = ReadProcessOutput(proc);
 
-				if (proc.ExitCode != 0 || !File.Exists(l))
-				{
-					error = string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err;
-					return false;
-				}
-				
-				File.Delete(l);
-				string t0 = Path.Combine(path, "t0.lua");
-				
-				Console.WriteLine("Stripping comments...");
-				if (File.Exists(t0))
-					File.Delete(t0);
-				err = "";
+					if (proc.ExitCode != 0 || !File.Exists(t0))
+					{
+						error = string.IsNullOrWhiteSpace(err) ? "Lua minifier exited with code " + proc.ExitCode + "." : err;
+						return false;
+					}
 
-				proc = new Process
-				       {
-					       StartInfo =
+					string t1 = Path.Combine(path, "t1.lua");
+
+					Console.WriteLine("Compiling...");
+
+					File.WriteAllText(t1, new ConstantEncryption(settings, File.ReadAllText(t0, _fuckingLua)).EncryptStrings());
+					if (File.Exists(l))
+						File.Delete(l);
+					err = "";
+					proc = new Process
 					       {
-						       FileName = luajit,
-						       Arguments =
-							       "\"" + minifier + "\" --noopt-whitespace --noopt-emptylines --noopt-numbers --noopt-locals --noopt-strings --opt-comments \"" +
-							       input                                                       +
-							       "\" -o \""                                                  + t0 + "\"",
-						       UseShellExecute        = false,
-						       RedirectStandardError  = true,
-						       RedirectStandardOutput = true
-					       }
-				       };
+						       StartInfo =
+						       {
+							       FileName  = luac,
+							       Arguments = "-o \"" + l + "\" \"" + t1 + "\"",
+							       UseShellExecute = false,
+							       RedirectStandardError = true,
+							       RedirectStandardOutput = true
+						       }
+					       };
 
-				proc.Start();
-				err = ReadProcessOutput(proc);
+					proc.Start();
+					err = ReadProcessOutput(proc);
 
-				if (proc.ExitCode != 0 || !File.Exists(t0))
-				{
-					error = string.IsNullOrWhiteSpace(err) ? "Lua minifier exited with code " + proc.ExitCode + "." : err;
-					return false;
+					if (proc.ExitCode != 0 || !File.Exists(l))
+					{
+						error = string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err;
+						return false;
+					}
+
+					Console.WriteLine("Obfuscating...");
+
+					Deserializer des = new Deserializer(File.ReadAllBytes(l));
+					lChunk = des.DecodeFile();
 				}
-
-				string t1 = Path.Combine(path, "t1.lua");
-				
-				Console.WriteLine("Compiling...");
-
-				File.WriteAllText(t1, new ConstantEncryption(settings, File.ReadAllText(t0, _fuckingLua)).EncryptStrings());
-				if (File.Exists(l))
-					File.Delete(l);
-				err = "";
-				proc = new Process
-				       {
-					       StartInfo =
-					       {
-						       FileName  = luac,
-						       Arguments = "-o \"" + l + "\" \"" + t1 + "\"",
-						       UseShellExecute = false,
-						       RedirectStandardError = true,
-						       RedirectStandardOutput = true
-					       }
-				       };
-
-				proc.Start();
-				err = ReadProcessOutput(proc);
-
-				if (proc.ExitCode != 0 || !File.Exists(l))
-				{
-					error = string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err;
-					return false;
-				}
-				
-				Console.WriteLine("Obfuscating...");
-
-				Deserializer des    = new Deserializer(File.ReadAllBytes(l));
-				Chunk lChunk = des.DecodeFile();
 
 				if (settings.ControlFlow)
 				{
-					CFContext cf = new CFContext(lChunk);
+					CFContext cf = new CFContext(lChunk, settings);
 					cf.DoChunks();
 				}
 
@@ -220,11 +274,11 @@ namespace IronBrew2
 				if (File.Exists(t3))
 					File.Delete(t3);
 				
-				proc = new Process
+				Process minifyProc = new Process
 				       {
 					       StartInfo =
 					       {
-						       FileName = luajit,
+						       FileName = FindLuaExecutable(applicationDirectory, "luajit"),
 						       Arguments =
 							       "\"" + minifier + "\" --maximum --opt-entropy --opt-emptylines --opt-eols --opt-numbers --opt-whitespace --opt-locals --noopt-strings \"" +
 							       t2                                                                                                                                                +
@@ -232,15 +286,18 @@ namespace IronBrew2
 							        t3 + 
 							       "\""
 								,
+						       UseShellExecute        = false,
+						       RedirectStandardError  = true,
+						       RedirectStandardOutput = true
 					       }
 				       };
 
-				proc.Start();
-				proc.WaitForExit();
+				minifyProc.Start();
+				string minifierError = ReadProcessOutput(minifyProc);
 
-				if (proc.ExitCode != 0 || !File.Exists(t3))
+				if (minifyProc.ExitCode != 0 || !File.Exists(t3))
 				{
-					error = "Lua minifier exited with code " + proc.ExitCode + ".";
+					error = "Lua minifier exited with code " + minifyProc.ExitCode + ": " + minifierError;
 					return false;
 				}
 				

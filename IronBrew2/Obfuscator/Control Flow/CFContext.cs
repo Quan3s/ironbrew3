@@ -1,10 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Reflection.Emit;
 using IronBrew2.Bytecode_Library.Bytecode;
 using IronBrew2.Bytecode_Library.IR;
+using IronBrew2.Extensions;
 using IronBrew2.Obfuscator.Control_Flow.Types;
 
 namespace IronBrew2.Obfuscator.Control_Flow
@@ -12,6 +11,107 @@ namespace IronBrew2.Obfuscator.Control_Flow
 	public class CFContext
 	{
 		public Chunk lChunk;
+		public ObfuscationSettings Settings;
+		public bool Automatic = true;
+
+		/// <summary>
+		/// Applies the always-on control-flow passes to a chunk: jump bouncing,
+		/// believable dead blocks, numeric constant splitting and shallow test
+		/// duplication. The marker-based maximum mode still runs on top.
+		/// </summary>
+		public void DoAutomatic(Chunk c)
+		{
+			c.UpdateMappings();
+
+			string skip = Environment.GetEnvironmentVariable("IB_CF_SKIP") ?? "";
+
+			// 1. Bounce a fraction of the jumps through an extra hop.
+			if (!skip.Contains("bounce"))
+			{
+				List<Instruction> jumps = c.Instructions.Where(i => i.OpCode == Opcode.Jmp).ToList();
+				jumps.Shuffle();
+				int bounceCount = Math.Min(jumps.Count, Math.Max(1, jumps.Count / 3));
+				if (bounceCount > 0)
+				{
+					Bounce.DoInstructions(c, jumps.Take(bounceCount).ToList());
+					c.UpdateMappings();
+				}
+			}
+
+			// 2. Insert plausible dead blocks right after unconditional jumps/returns.
+			if (!skip.Contains("dead"))
+			{
+				List<Instruction> anchors = c.Instructions
+				                                .Where(i => i.OpCode == Opcode.Jmp || i.OpCode == Opcode.Return)
+				                                .ToList();
+				anchors.Shuffle();
+
+				int deadCount = Math.Min(anchors.Count, Math.Max(1, c.Instructions.Count / 150));
+				CFGenerator generator = new CFGenerator();
+
+				foreach (Instruction anchor in anchors.Take(deadCount))
+					generator.InsertDeadBlock(c, anchor);
+			}
+
+			// 3. Split numeric constants.
+			if (!skip.Contains("num"))
+				NumberMutate.DoInstructions(c, Math.Max(1, c.Instructions.Count / 60));
+
+			// 4. Shallow test spam on a bounded window (never on the whole chunk).
+			if (!skip.Contains("spam"))
+			{
+				List<Instruction> tests = c.Instructions
+				                              .Where(i => i.OpCode == Opcode.Eq || i.OpCode == Opcode.Lt ||
+				                                          i.OpCode == Opcode.Le || i.OpCode == Opcode.Test ||
+				                                          i.OpCode == Opcode.TestSet)
+				                              .ToList();
+				tests.Shuffle();
+
+				int spamCount = Math.Min(tests.Count, 2);
+				for (int i = 0; i < spamCount; i++)
+				{
+					c.UpdateMappings();
+					int index = c.InstructionMap[tests[i]];
+					int start = Math.Max(0, index - 6);
+					int count = Math.Min(c.Instructions.Count - start, 12);
+					List<Instruction> window = c.Instructions.Skip(start).Take(count).ToList();
+					TestSpam.DoInstructions(c, window, 1);
+				}
+			}
+
+			// 5. Comparison rewrites.
+			{
+				List<Instruction> comparisons = c.Instructions
+				                                  .Where(i => i.OpCode == Opcode.Eq || i.OpCode == Opcode.Lt ||
+				                                              i.OpCode == Opcode.Le)
+				                                  .ToList();
+				comparisons.Shuffle();
+
+				if (comparisons.Count > 0 && Settings?.ExperimentalControlFlow == true)
+				{
+					c.UpdateMappings();
+					int index = c.InstructionMap[comparisons[0]];
+					int start = Math.Max(0, index - 8);
+					int count = Math.Min(c.Instructions.Count - start, 16);
+					TestPreserve.DoInstructions(c, c.Instructions.Skip(start).Take(count).ToList());
+					c.UpdateMappings();
+				}
+
+				List<Instruction> equalities = c.Instructions.Where(i => i.OpCode == Opcode.Eq).ToList();
+				equalities.Shuffle();
+
+				if (equalities.Count > 0 && !skip.Contains("eqmut"))
+				{
+					c.UpdateMappings();
+					int index = c.InstructionMap[equalities[0]];
+					int start = Math.Max(0, index - 8);
+					int count = Math.Min(c.Instructions.Count - start, 16);
+					EQMutate.DoInstructions(c, c.Instructions.Skip(start).Take(count).ToList());
+				}
+			}
+
+			c.UpdateMappings();
+		}
 
 		public void DoChunk(Chunk c)
 		{
@@ -46,10 +146,6 @@ namespace IronBrew2.Obfuscator.Control_Flow
 							int cEnd = c.InstructionMap[instr];
 							
 							List<Instruction> nIns = c.Instructions.Skip(cBegin).Take(cEnd - cBegin).ToList();
-							
-							cBegin = c.InstructionMap[CBegin];
-							cEnd = c.InstructionMap[instr];
-							nIns = c.Instructions.Skip(cBegin).Take(cEnd - cBegin).ToList();
 
 							Console.WriteLine("Test Spam");
 							TestSpam.DoInstructions(c, nIns);
@@ -58,12 +154,6 @@ namespace IronBrew2.Obfuscator.Control_Flow
 							cEnd = c.InstructionMap[instr];
 							nIns = c.Instructions.Skip(cBegin).Take(cEnd - cBegin).ToList();
 							
-							//BranchIntegrity.DoInstructions(c, nIns);
-
-							//cBegin = c.InstructionMap[CBegin];
-							//cEnd = c.InstructionMap[instr];
-							//nIns = c.Instructions.Skip(cBegin).TakLOe(cEnd - cBegin).ToList();
-
 							Console.WriteLine("Bounce");
 							Bounce.DoInstructions(c, nIns);
 
@@ -71,11 +161,11 @@ namespace IronBrew2.Obfuscator.Control_Flow
 							cEnd = c.InstructionMap[instr];
 							nIns = c.Instructions.Skip(cBegin).Take(cEnd - cBegin).ToList();
 							
-							//Console.WriteLine("Test Preserve");
-							//TestPreserve.DoInstructions(c, nIns);
+							Console.WriteLine("Test Preserve");
+							TestPreserve.DoInstructions(c, nIns);
 							
-							//Console.WriteLine("EQ Mutate");
-							//EQMutate.DoInstructions(c, c.Instructions.ToList());
+							Console.WriteLine("EQ Mutate");
+							EQMutate.DoInstructions(c, c.Instructions.ToList());
 							
 							break;
 						}	
@@ -94,6 +184,9 @@ namespace IronBrew2.Obfuscator.Control_Flow
 					}
 				}
 			}
+
+			if (Automatic)
+				DoAutomatic(c);
 			
 			TestFlip.DoInstructions(c, c.Instructions.ToList());
 			
@@ -108,10 +201,12 @@ namespace IronBrew2.Obfuscator.Control_Flow
 		{
 			new Inlining(lChunk).DoChunks();
 			DoChunk(lChunk);
-			//File.WriteAllBytes("ok.luac", new VanillaSerializer(lChunk).Serialize());
 		}
 
-		public CFContext(Chunk lChunk_) =>
+		public CFContext(Chunk lChunk_, ObfuscationSettings settings = null)
+		{
 			lChunk = lChunk_;
+			Settings = settings;
+		}
 	}
 }

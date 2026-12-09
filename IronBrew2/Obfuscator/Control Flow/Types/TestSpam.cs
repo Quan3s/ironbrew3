@@ -21,17 +21,19 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 			return n;
 		}
 
-		public static void DoInstructions(Chunk chunk, List<Instruction> Instructions)
+		public static void DoInstructions(Chunk chunk, List<Instruction> Instructions, int rounds = 3)
 		{
 			Instructions = Instructions.ToList();
 			CFGenerator cg = new CFGenerator();
-			Random r = new Random();
 			
 			for (int i =  Instructions.Count - 1; i >= 0; i--)
 			{
 				used.Clear();
 				Instruction instr = Instructions[i];
-				
+
+				if (chunk.InstructionMap[instr] + 2 >= chunk.Instructions.Count)
+					continue;
+
 				List<Instruction> newInstructions = new List<Instruction>();
 
 				switch (instr.OpCode)
@@ -48,7 +50,7 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 								Instruction target = chunk.Instructions[chunk.InstructionMap[test] + 1];
 								
 								Instruction jmpCorrect = cg.NextJMP(chunk, (Instruction) target.RefOperands[0]);
-								Instruction jmpJunk = cg.NextJMP(chunk, Instructions[r.Next(0, i - 2)]);
+								Instruction jmpJunk = cg.BelievableRandom(chunk, Instructions[RandomSource.Next(0, Math.Max(1, i - 2))]);
 
 								target.RefOperands[0] = cmp1;
 								chunk.Instructions.AddRange(new[] {cmp1, jmpCorrect, jmpJunk});
@@ -60,7 +62,7 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 								Instruction target = chunk.Instructions[chunk.InstructionMap[test] + 2];
 
 								Instruction jmpCorrect = cg.NextJMP(chunk, target);
-								Instruction jmpJunk = cg.NextJMP(chunk, Instructions[r.Next(0, i - 2)]);
+								Instruction jmpJunk = cg.BelievableRandom(chunk, Instructions[RandomSource.Next(0, Math.Max(1, i - 2))]);
 								Instruction jmpStart = cg.NextJMP(chunk, cmp2);
 
 								chunk.Instructions.Insert(chunk.InstructionMap[target], jmpStart);
@@ -73,7 +75,7 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 
 
 						List<Instruction> tv1 = AddTVGroup(instr).ToList();
-						for (int j = 0; j < 3; j++)
+						for (int j = 0; j < rounds; j++)
 						{
 							List<Instruction> tv2 = new List<Instruction>();
 							foreach (Instruction ins in tv1)
@@ -95,8 +97,8 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 								Instruction target = chunk.Instructions[chunk.InstructionMap[test] + 1];
 
 								Instruction jmpCorrect = cg.NextJMP(chunk, (Instruction) target.RefOperands[0]);
-								Instruction jmpJunk = cg.NextJMP(chunk, Instructions[r.Next(0, i - 2)]);
-								
+								Instruction jmpJunk = cg.BelievableRandom(chunk, Instructions[RandomSource.Next(0, Math.Max(1, i - 2))]);
+
 								target.RefOperands[0] = test1;
 								chunk.Instructions.AddRange(new[] {test1, jmpCorrect, jmpJunk});
 							}
@@ -107,7 +109,7 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 								Instruction target = chunk.Instructions[chunk.InstructionMap[test] + 2];
 
 								Instruction jmpCorrect = cg.NextJMP(chunk, target);
-								Instruction jmpJunk = cg.NextJMP(chunk, Instructions[r.Next(0, i - 2)]);
+								Instruction jmpJunk = cg.BelievableRandom(chunk, Instructions[RandomSource.Next(0, Math.Max(1, i - 2))]);
 								Instruction jmpStart = cg.NextJMP(chunk, test2);
 
 								chunk.Instructions.Insert(chunk.InstructionMap[target], jmpStart);
@@ -119,7 +121,7 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 						}
 
 						List<Instruction> tv1 = AddTVGroup(instr).ToList();
-						for (int j = 0; j < 3; j++)
+						for (int j = 0; j < rounds; j++)
 						{
 							int x = tv1.Count;
 							for (var index = 0; index < x; index++)

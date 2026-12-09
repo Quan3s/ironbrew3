@@ -27,8 +27,7 @@ end;";
 		
 		public override void Mutate(Instruction instruction)
 		{
-			instruction.B = instruction.PC + instruction.Chunk.Instructions[instruction.PC + 1].B + 2;
-			instruction.InstructionType = InstructionType.AsBxC;
+			UpdateNextInstruction(instruction);
 		}
 	}
 }

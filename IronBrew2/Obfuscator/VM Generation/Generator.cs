@@ -9,6 +9,8 @@ using IronBrew2.Bytecode_Library.Bytecode;
 using IronBrew2.Bytecode_Library.IR;
 using IronBrew2.Extensions;
 using IronBrew2.Obfuscator.Opcodes;
+using IronBrew2.Obfuscator.Macros;
+using IronBrew2.Obfuscator.Encryption;
 
 namespace IronBrew2.Obfuscator.VM_Generation
 {
@@ -99,7 +101,6 @@ namespace IronBrew2.Obfuscator.VM_Generation
 
 		public List<OpMutated> GenerateMutations(List<VOpcode> opcodes)
 		{
-			Random r = new Random();
 			List<OpMutated> mutated = new List<OpMutated>();
 
 			foreach (VOpcode opc in opcodes)
@@ -107,10 +108,13 @@ namespace IronBrew2.Obfuscator.VM_Generation
 				if (opc is OpSuperOperator)
 					continue;
 
-				for (int i = 0; i < r.Next(35, 50); i++)
+				for (int i = 0; i < RandomSource.Next(8, 81); i++)
 				{
 					int[] rand = {0, 1, 2};
-					rand.Shuffle();
+					do
+					{
+						rand.Shuffle();
+					} while (rand[0] == 0 && rand[1] == 1 && rand[2] == 2);
 
 					OpMutated mut = new OpMutated();
 
@@ -150,6 +154,35 @@ namespace IronBrew2.Obfuscator.VM_Generation
 				
 				Instruction opc = chunk.Instructions[i];
 				CustomInstructionData data = opc.CustomData;
+
+				if (data == null || opc.InstructionType != InstructionType.ABC)
+					continue;
+
+				// These opcodes rewrite their instruction type or jump payload
+				// when mutated, so permuting A/B/C would desynchronize the
+				// handler from the serializer.
+				switch (opc.OpCode)
+				{
+					case Opcode.LoadConst:
+					case Opcode.Move:
+					case Opcode.LoadBool:
+					case Opcode.LoadNil:
+					case Opcode.Add:
+					case Opcode.Sub:
+					case Opcode.Mul:
+					case Opcode.Div:
+					case Opcode.Mod:
+					case Opcode.Pow:
+					case Opcode.GetTable:
+					case Opcode.SetTable:
+					case Opcode.Unm:
+					case Opcode.Not:
+					case Opcode.Len:
+					case Opcode.Concat:
+						break;
+					default:
+						continue;
+				}
 				
 				foreach (OpMutated mut in mutations)
 					if (data.Opcode == mut.Mutated && data.WrittenOpcode == null)
@@ -169,7 +202,6 @@ namespace IronBrew2.Obfuscator.VM_Generation
 		public List<OpSuperOperator> GenerateSuperOperators(Chunk chunk, int maxSize, int minSize = 5)
 		{
 			List<OpSuperOperator> results = new List<OpSuperOperator>();
-			Random                r       = new Random();
 
 			bool[] skip = new bool[chunk.Instructions.Count + 1];
 
@@ -244,6 +276,14 @@ namespace IronBrew2.Obfuscator.VM_Generation
 				for (int j = 0; j < targetCount; j++)
 					superOperator.SubOpcodes[j] =
 						chunk.Instructions[c + j].CustomData.Opcode;
+
+				// Keep mutated handlers out of super operators: their permuted
+				// register layout must stay self-contained.
+				if (superOperator.SubOpcodes.Any(o => o is OpMutated))
+				{
+					c += targetCount + 1;
+					continue;
+				}
 
 				results.Add(superOperator);
 				c += targetCount + 1;
@@ -325,6 +365,9 @@ namespace IronBrew2.Obfuscator.VM_Generation
 
 
 					List<Instruction> taken = chunk.Instructions.Skip(c).Take(targetCount).ToList();
+					if (taken.Any(t => t.CustomData?.Opcode is OpMutated))
+						continue;
+
 					if (op.IsInstruction(taken))
 					{
 						for (int j = 0; j < targetCount; j++)
@@ -352,8 +395,6 @@ namespace IronBrew2.Obfuscator.VM_Generation
 		
 		public string GenerateVM(ObfuscationSettings settings)
 		{
-			Random r = new Random();
-
 			List<VOpcode> virtuals = Assembly.GetExecutingAssembly().GetTypes()
 			                                 .Where(t => t.IsSubclassOf(typeof(VOpcode)))
 			                                 .Select(Activator.CreateInstance)
@@ -380,7 +421,10 @@ namespace IronBrew2.Obfuscator.VM_Generation
 			{
 				int folded = 0;
 				
-				var megaOperators = GenerateSuperOperators(_context.HeadChunk, 80, 60).OrderBy(t => r.Next())
+				int megaMax = RandomSource.Next(40, 101);
+				int megaMin = RandomSource.Next(Math.Max(5, megaMax / 2), megaMax);
+
+				var megaOperators = GenerateSuperOperators(_context.HeadChunk, megaMax, megaMin).OrderBy(t => RandomSource.Next(int.MaxValue))
 					.Take(settings.MaxMegaSuperOperators).ToList();
 				
 				Console.WriteLine("Created " + megaOperators.Count + " mega super operators.");
@@ -389,7 +433,10 @@ namespace IronBrew2.Obfuscator.VM_Generation
 				
 				FoldAdditionalSuperOperators(_context.HeadChunk, megaOperators, ref folded);
 				
-				var miniOperators = GenerateSuperOperators(_context.HeadChunk, 10).OrderBy(t => r.Next())
+				int miniMax = RandomSource.Next(6, 21);
+				int miniMin = RandomSource.Next(2, miniMax);
+
+				var miniOperators = GenerateSuperOperators(_context.HeadChunk, miniMax, miniMin).OrderBy(t => RandomSource.Next(int.MaxValue))
 					.Take(settings.MaxMiniSuperOperators).ToList();
 				
 				Console.WriteLine("Created " + miniOperators.Count + " mini super operators.");
@@ -406,7 +453,61 @@ namespace IronBrew2.Obfuscator.VM_Generation
 			for (int i = 0; i < virtuals.Count; i++)
 				virtuals[i].VIndex = i;
 
+			void ValidateChunk(Chunk chunk)
+			{
+				foreach (Instruction instruction in chunk.Instructions)
+				{
+					if (instruction.InstructionType == InstructionType.Data)
+						continue;
+
+					if (instruction.CustomData?.Opcode == null)
+						throw new InvalidOperationException(
+							$"No VM handler for {instruction.OpCode} at {chunk.Name}:{instruction.PC}");
+
+					if (instruction.OpCode == Opcode.Closure && instruction.RefOperands[0] is Chunk child)
+					{
+						int index = chunk.InstructionMap[instruction];
+						for (int j = 1; j <= child.UpvalueCount; j++)
+						{
+							if (index + j >= chunk.Instructions.Count)
+								throw new InvalidOperationException("Closure upvalue sequence is truncated.");
+
+							Instruction pseudo = chunk.Instructions[index + j];
+							if (pseudo.OpCode != Opcode.Move && pseudo.OpCode != Opcode.GetUpval)
+								throw new InvalidOperationException(
+									$"Closure upvalue #{j} is {pseudo.OpCode} instead of Move/GetUpval.");
+
+							if (pseudo.CustomData?.Opcode is OpMutated ||
+							    pseudo.CustomData?.WrittenOpcode is OpSuperOperator)
+								throw new InvalidOperationException(
+									$"Closure upvalue #{j} was mutated or folded into a super operator.");
+						}
+					}
+				}
+
+				foreach (Chunk sub in chunk.Functions)
+					ValidateChunk(sub);
+			}
+
+			ValidateChunk(_context.HeadChunk);
+
+			string crashName = Crash.GenerateName();
+			string envName = NameGenerator.Next("_");
+			string keySetup = GenerateKeySetup();
+
 			string vm = "";
+
+			void ShuffleChunk(Chunk chunk)
+			{
+				chunk.Constants.Shuffle();
+				chunk.Functions.Shuffle();
+				chunk.UpdateMappings();
+
+				foreach (Chunk sub in chunk.Functions)
+					ShuffleChunk(sub);
+			}
+
+			ShuffleChunk(_context.HeadChunk);
 
 			byte[] bs = new Serializer(_context, settings).SerializeLChunk(_context.HeadChunk);
 			
@@ -423,6 +524,9 @@ local Select       = select;
 
 local Unpack = unpack or table.unpack;
 local ToNumber = tonumber;";
+
+			vm += "\nlocal " + envName + " = GetFEnv();\n";
+			vm += Crash.GetCode(crashName) + "\n";
 
 			if (settings.BytecodeCompress)
 			{
@@ -443,6 +547,9 @@ local ToNumber = tonumber;";
 				vm += sb + "';\n";
 			}
 
+			if (settings.IntegrityCheck)
+				vm += VMIntegrityCheck.GetChecksumCheck("ByteString", crashName, VMIntegrityCheck.ComputeChecksum(bs));
+
 			int maxConstants = 0;
 
 			void ComputeConstants(Chunk c)
@@ -457,7 +564,7 @@ local ToNumber = tonumber;";
 			ComputeConstants(_context.HeadChunk);
 
 			vm += VMStrings.VMP1
-				.Replace("XOR_KEY", _context.PrimaryXorKey.ToString())
+				.Replace("XOR_KEY_SETUP", keySetup)
 				.Replace("CONST_BOOL", _context.ConstantMapping[1].ToString())
 				.Replace("CONST_FLOAT", _context.ConstantMapping[2].ToString())
 				.Replace("CONST_STRING", _context.ConstantMapping[3].ToString());
@@ -473,27 +580,24 @@ local ToNumber = tonumber;";
 						vm +=
 							$@"for Idx=1,gBits32() do 
 									local Descriptor = gBits8();
-									if (gBit(Descriptor, 1, 1) == 0) then
-										local Type = gBit(Descriptor, 2, 3);
-										local Mask = gBit(Descriptor, 4, 6);
+									if (gBit(Descriptor, {_context.DescriptorDataStart}, {_context.DescriptorDataEnd}) == 0) then
+										local Type = gBit(Descriptor, {_context.DescriptorTypeStart}, {_context.DescriptorTypeEnd});
+										local Mask = gBit(Descriptor, {_context.DescriptorMaskStart}, {_context.DescriptorMaskEnd});
 										
-										local Inst=
-										{{
-											gBits16(),
-											gBits16(),
-											nil,
-											nil
-										}};
+										local Inst = {{}};
+										Inst[OP_ENUM] = ((gBits16() - {_context.EnumOffset}) % 65536 * {_context.EnumInverse}) % 65536;
+										if Inst[OP_ENUM] > MAXENUM then CRASH_CALL end;
+										Inst[OP_A] = gBits16();
 	
-										if (Type == 0) then 
+										if (Type == {_context.InstructionTypeMapping[0]}) then 
 											Inst[OP_B] = gBits16(); 
 											Inst[OP_C] = gBits16();
-										elseif(Type==1) then 
+										elseif(Type=={_context.InstructionTypeMapping[1]}) then 
 											Inst[OP_B] = gBits32();
-										elseif(Type==2) then 
-											Inst[OP_B] = gBits32() - (2 ^ 16)
-										elseif(Type==3) then 
-											Inst[OP_B] = gBits32() - (2 ^ 16)
+										elseif(Type=={_context.InstructionTypeMapping[2]}) then 
+											Inst[OP_B] = gBits32() - {_context.AsBxBias}
+										elseif(Type=={_context.InstructionTypeMapping[3]}) then 
+											Inst[OP_B] = gBits32() - {_context.AsBxBias}
 											Inst[OP_C] = gBits16();
 										end;
 	
@@ -547,42 +651,85 @@ local ToNumber = tonumber;";
 			string GetStr(List<int> opcodes)
 			{
 				string str = "";
+
+				string Handler(VOpcode opcode)
+				{
+					string generated = opcode.GetObfuscated(_context);
+					return opcode is OpSuperOperator ? generated : HandlerMorpher.Morph(generated);
+				}
+
+				string TwoOpcodeDispatch(int first, int second)
+				{
+					string result = $"if Enum == {virtuals[first].VIndex} then {Handler(virtuals[first])}";
+
+					// Occasionally add a decoy branch for an opcode that the
+					// surrounding dispatch tree can never route here. It never
+					// executes but gives a pattern matcher a false positive.
+					int decoy = -1;
+					if (RandomSource.Next(3) == 0)
+					{
+						for (int attempt = 0; attempt < 32; attempt++)
+						{
+							int candidate = RandomSource.Next(virtuals.Count);
+							if (candidate != first && candidate != second &&
+							    !(virtuals[candidate] is OpSuperOperator))
+							{
+								decoy = candidate;
+								break;
+							}
+						}
+					}
+
+					if (decoy >= 0)
+						result += $"elseif Enum == {virtuals[decoy].VIndex} then {Handler(virtuals[decoy])}";
+
+					result += $"else {Handler(virtuals[second])}end;";
+					return result;
+				}
 				
 				if (opcodes.Count == 1)
-					str += $"{virtuals[opcodes[0]].GetObfuscated(_context)}";
+					str += Handler(virtuals[opcodes[0]]);
 
-				else if (opcodes.Count == 2 && r.Next(2) == 0)
+				else if (opcodes.Count == 2 && RandomSource.Next(2) == 0)
 				{
-					if (r.Next(2) == 0)
-					{
-						str +=
-							$"if Enum == {virtuals[opcodes[0]].VIndex} then {virtuals[opcodes[0]].GetObfuscated(_context)}";
-						str += $"else {virtuals[opcodes[1]].GetObfuscated(_context)}";
-						str += "end;";
-					}
-					else
-					{
-						str +=
-							$"if Enum == {virtuals[opcodes[1]].VIndex} then {virtuals[opcodes[1]].GetObfuscated(_context)}";
-						str += $"else {virtuals[opcodes[0]].GetObfuscated(_context)}";
-						str += "end;";
-					}
+					str += RandomSource.Next(2) == 0
+						       ? TwoOpcodeDispatch(opcodes[0], opcodes[1])
+						       : TwoOpcodeDispatch(opcodes[1], opcodes[0]);
 				}
 				else
 				{
 					List<int> ordered = opcodes.OrderBy(o => o).ToList();
-					int split = r.Next(1, ordered.Count);
-					List<int> lower = ordered.Take(split).ToList();
-					List<int> upper = ordered.Skip(split).ToList();
-					int boundary = ordered[split - 1];
 
-					if (r.Next(2) == 0)
+					if (RandomSource.Next(4) == 0)
 					{
-						str += $"if Enum <= {boundary} then {GetStr(lower)} else {GetStr(upper)} end;";
+						int pick = ordered[RandomSource.Next(ordered.Count)];
+						List<int> rest = ordered.Where(o => o != pick).ToList();
+
+						str +=
+							$"if Enum == {virtuals[pick].VIndex} then {GetStr(new List<int> {pick})} else {GetStr(rest)} end;";
 					}
 					else
 					{
-						str += $"if Enum > {boundary} then {GetStr(upper)} else {GetStr(lower)} end;";
+						int split = RandomSource.Next(1, ordered.Count);
+						List<int> lower = ordered.Take(split).ToList();
+						List<int> upper = ordered.Skip(split).ToList();
+						int boundary = ordered[split - 1];
+
+						switch (RandomSource.Next(4))
+						{
+							case 0:
+								str += $"if Enum <= {boundary} then {GetStr(lower)} else {GetStr(upper)} end;";
+								break;
+							case 1:
+								str += $"if Enum > {boundary} then {GetStr(upper)} else {GetStr(lower)} end;";
+								break;
+							case 2:
+								str += $"if Enum < {ordered[split]} then {GetStr(lower)} else {GetStr(upper)} end;";
+								break;
+							default:
+								str += $"if Enum >= {ordered[split]} then {GetStr(upper)} else {GetStr(lower)} end;";
+								break;
+						}
 					}
 				}
 
@@ -592,13 +739,32 @@ local ToNumber = tonumber;";
 			vm += GetStr(Enumerable.Range(0, virtuals.Count).ToList());
 			vm += settings.PreserveLineInfo ? VMStrings.VMP3_LI : VMStrings.VMP3;
 
-			vm = vm.Replace("OP_ENUM", "1")
-				.Replace("OP_A", "2")
-				.Replace("OP_B", "3")
-				.Replace("OP_C", "4");
+			vm = vm.Replace("OP_ENUM", _context.SlotMapping[0].ToString())
+				.Replace("OP_A", _context.SlotMapping[1].ToString())
+				.Replace("OP_B", _context.SlotMapping[2].ToString())
+				.Replace("OP_C", _context.SlotMapping[3].ToString())
+				.Replace("MAXENUM", (virtuals.Count - 1).ToString())
+				.Replace("CRASH_CALL", crashName + "()")
+				.Replace("SETFENV_GUARD", settings.AntiSetfenv ? SetFenv.GetGuard(envName, crashName) : "");
 
+			if (Environment.GetEnvironmentVariable("IB_NO_MANGLE") != "1")
+				vm = VMNameMangler.Mangle(vm);
 			
 			return vm;
+		}
+
+		private string GenerateKeySetup()
+		{
+			return $@"
+local K1 = Char({string.Join(", ", _context.XorKeyA)});
+local K2 = Char({string.Join(", ", _context.XorKeyB)});
+local XPos, XState = 0, {_context.XorSeed};
+local function NextKey()
+	XPos = XPos + 1;
+	XState = (XState + Byte(K1, (XPos - 1) % #K1 + 1)) % 256;
+	local K = BitXOR(XState, Byte(K2, (XPos - 1) % #K2 + 1));
+	return BitXOR(K, (XPos * {_context.XorMul} + {_context.XorAdd}) % 256);
+end;";
 		}
 	}
 }

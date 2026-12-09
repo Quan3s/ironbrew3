@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using IronBrew2.Bytecode_Library.IR;
+using IronBrew2.Extensions;
 
 namespace IronBrew2.Obfuscator.Opcodes
 {
@@ -59,13 +60,37 @@ namespace IronBrew2.Obfuscator.Opcodes
 				s += s2;
 
 				if (index + 1 < SubOpcodes.Length)
-					s += "InstrPoint = InstrPoint + 1;Inst = Instr[InstrPoint];";
+					s += StepSeparator();
 			}
 
 			foreach (string l in locals)
 				s = "local " + l + ';' + s;
 				
-			return s;
+			return HandlerMorpher.Morph(s);
+		}
+
+		/// <summary>
+		/// Random equivalent spelling of the instruction-advance step between
+		/// fused handlers. The old fixed delimiter made super operators trivial
+		/// to split apart with a single string search.
+		/// </summary>
+		private static string StepSeparator()
+		{
+			switch (RandomSource.Next(6))
+			{
+				case 0:
+					return "InstrPoint=InstrPoint+1;Inst=Instr[InstrPoint];";
+				case 1:
+					return "InstrPoint=1+InstrPoint;Inst=Instr[InstrPoint];";
+				case 2:
+					return "InstrPoint=InstrPoint+(2-1);Inst=Instr[InstrPoint];";
+				case 3:
+					return "do InstrPoint=InstrPoint+1 end;Inst=Instr[InstrPoint];";
+				case 4:
+					return "InstrPoint=InstrPoint+1;Inst=Instr[InstrPoint+0];";
+				default:
+					return "InstrPoint=InstrPoint+1;Inst=(Instr)[InstrPoint];";
+			}
 		}
 	}
 }

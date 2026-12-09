@@ -1,8 +1,7 @@
 ﻿/*
-May have broke syntax, couldn't test at school
-
-> not added to CFContext yet, I want to test it.
-*/
+ * Adds an extra jump in front of an existing jump target. Semantics are
+ * unchanged; the suite exercises it through the automatic control-flow pass.
+ */
 
 using System;
 using System.Collections.Generic;
@@ -15,7 +14,6 @@ namespace IronBrew2.Obfuscator.Control_Flow.Types
 {
 	public static class Bounce
 	{
-		public static Random      Random      = new Random();
 		public static CFGenerator CFGenerator = new CFGenerator();
 
 		public static void DoInstructions(Chunk chunk, List<Instruction> Instructions)
