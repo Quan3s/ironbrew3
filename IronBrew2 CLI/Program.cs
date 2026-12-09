@@ -8,7 +8,7 @@ namespace IronBrew3_CLI
 {
 	class Program
 	{
-		private const string Version = "3.1.0";
+		private const string Version = "3.1.1";
 
 		private static void PrintUsage()
 		{

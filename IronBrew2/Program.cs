@@ -18,6 +18,7 @@ namespace IronBrew2
 	public static class IB2
 	{
 		private static Encoding _fuckingLua = Encoding.Latin1;
+		private static string _extractedLuaDirectory;
 
 		private static string GetApplicationDirectory()
 		{
@@ -25,8 +26,7 @@ namespace IronBrew2
 			if (!string.IsNullOrEmpty(entryAssemblyPath))
 			{
 				string assemblyDirectory = Path.GetDirectoryName(entryAssemblyPath);
-				if (!string.IsNullOrEmpty(assemblyDirectory) &&
-				    File.Exists(Path.Combine(assemblyDirectory, "Lua", "Minifier", "luasrcdiet.lua")))
+				if (!string.IsNullOrEmpty(assemblyDirectory))
 					return assemblyDirectory;
 			}
 
@@ -36,13 +36,61 @@ namespace IronBrew2
 				if (!string.IsNullOrEmpty(processPath))
 				{
 					string processDirectory = Path.GetDirectoryName(processPath);
-					if (!string.IsNullOrEmpty(processDirectory) &&
-					    File.Exists(Path.Combine(processDirectory, "Lua", "Minifier", "luasrcdiet.lua")))
+					if (!string.IsNullOrEmpty(processDirectory))
 						return processDirectory;
 				}
 			}
 
 			return AppContext.BaseDirectory;
+		}
+
+		/// <summary>
+		/// Returns a directory that contains the Lua helper scripts. In a normal
+		/// build they sit next to the executable; in a single-file build they are
+		/// embedded in the assembly and extracted to a temp folder once.
+		/// </summary>
+		private static string GetLuaDirectory(string applicationDirectory)
+		{
+			string local = Path.Combine(applicationDirectory, "Lua", "Minifier", "luasrcdiet.lua");
+			if (File.Exists(local))
+				return applicationDirectory;
+
+			if (!string.IsNullOrEmpty(_extractedLuaDirectory) &&
+			    File.Exists(Path.Combine(_extractedLuaDirectory, "Lua", "Minifier", "luasrcdiet.lua")))
+				return _extractedLuaDirectory;
+
+			Assembly assembly = Assembly.GetEntryAssembly() ?? typeof(IB2).Assembly;
+			string version = assembly.GetName().Version?.ToString() ?? "0";
+			string directory = Path.Combine(Path.GetTempPath(), "IronBrew3-lua-" + version);
+
+			foreach (string resource in assembly.GetManifestResourceNames())
+			{
+				if (!resource.StartsWith("Lua/", StringComparison.Ordinal))
+					continue;
+
+				string relative = resource.Substring("Lua/".Length).Replace('\\', '/');
+				string destination = Path.Combine(directory, "Lua", relative);
+				string parent = Path.GetDirectoryName(destination);
+
+				if (!string.IsNullOrEmpty(parent))
+					Directory.CreateDirectory(parent);
+
+				using Stream stream = assembly.GetManifestResourceStream(resource);
+				if (stream == null)
+					continue;
+
+				string temporary = destination + ".tmp-" + Environment.ProcessId;
+				using (FileStream output = File.Create(temporary))
+					stream.CopyTo(output);
+
+				File.Move(temporary, destination, true);
+			}
+
+			if (!File.Exists(Path.Combine(directory, "Lua", "Minifier", "luasrcdiet.lua")))
+				throw new FileNotFoundException("Embedded Lua helper scripts are missing.");
+
+			_extractedLuaDirectory = directory;
+			return directory;
 		}
 
 		private static string FindLuaExecutable(string applicationDirectory, params string[] names)
@@ -121,7 +169,8 @@ namespace IronBrew2
 				Directory.CreateDirectory(path);
 
 				string applicationDirectory = GetApplicationDirectory();
-				string minifier = Path.Combine(applicationDirectory, "Lua", "Minifier", "luasrcdiet.lua");
+				string luaDirectory = GetLuaDirectory(applicationDirectory);
+				string minifier = Path.Combine(luaDirectory, "Lua", "Minifier", "luasrcdiet.lua");
 
 				if (!File.Exists(minifier))
 					throw new FileNotFoundException("Lua minifier script not found.", minifier);

@@ -9,6 +9,12 @@
         <ImplicitUsings>disable</ImplicitUsings>
         <Nullable>disable</Nullable>
 
+        <!-- Single-file distribution: one executable per architecture. -->
+        <PublishSingleFile>true</PublishSingleFile>
+        <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+        <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+        <DebugType>embedded</DebugType>
+
         <!-- Cross-architecture publish targets: x64, ARM64 and ARM32. -->
         <RuntimeIdentifiers>linux-x64;linux-arm64;linux-arm;win-x64;win-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
     </PropertyGroup>
@@ -18,7 +24,12 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Content Include="..\Lua\**\*" Link="Lua\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+        <!-- Lua helper scripts are embedded so the published executable is
+             truly self-contained; they are extracted to a temp folder at
+             runtime. -->
+        <EmbeddedResource Include="..\Lua\**\*">
+            <LogicalName>Lua/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+        </EmbeddedResource>
     </ItemGroup>
 
 </Project>
