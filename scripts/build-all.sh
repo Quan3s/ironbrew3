@@ -10,6 +10,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${1:-$ROOT/artifacts}"
 RIDS="${RIDS:-linux-x64 linux-arm64 linux-arm}"
 SELF="${SELF_CONTAINED:-false}"
+case "$SELF" in
+    1|true|yes) SELF=true ;;
+    *) SELF=false ;;
+esac
 
 for rid in $RIDS; do
     echo "==> Publishing $rid (self-contained=$SELF)"
