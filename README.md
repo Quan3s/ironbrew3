@@ -79,8 +79,13 @@ IronBrew3 <input.lua> [options]
 --[no-]encrypt-important  Encrypt security-relevant literals
 --decrypt-table-len <n>   String decryptor key length cap
 --[no-]integrity          Runtime bytecode integrity checks
+--integrity-checkpoints <n> Independent integrity checkpoints (1..8)
 --[no-]anti-setfenv       Detect environment replacement
+--[no-]anti-hook          Detect hooked/replaced globals
 --[no-]line-info          Preserve line information
+--watermark <id>          Hidden build identifier (auto-generated if omitted)
+--vm-layers <n>           Nested VM layers (1..3)
+--license-check-stub <f>  Lua snippet injected before the VM entrypoint
 --luau                    Treat input as Luau source
 --luau-compile <path>     Path to luau-compile (implies --luau)
 --luau-opt <0|1|2>        Luau compiler optimization level
@@ -112,6 +117,29 @@ IronBrew3 <input.lua> [options]
 
 The `IB_MAX_CFLOW_START()` / `IB_MAX_CFLOW_END()` markers can still be placed in
 Lua source to request the maximum control-flow mode for a region.
+
+## Build tracing and extension points
+
+- **Watermark** (`--watermark <id>` or auto-generated): a hidden identifier is
+  embedded as an unreferenced string constant, so it is encrypted at rest by
+  the bytecode keystream and never affects execution. Every build is appended
+  to `ironbrew-builds.log` in the current directory with timestamp, watermark,
+  seed and layer count.
+- **Integrity checkpoints** (`--integrity-checkpoints <n>`, 1..8): each
+  checkpoint checksums a different slice of the bytecode with its own
+  multiplier/addend and its own crash routine; a periodic in-loop check samples
+  fixed bytecode positions.
+- **Anti-hook** (`--[no-]anti-hook`, on by default): captures sensitive globals
+  at VM startup and verifies both identity and that they are still native C
+  functions. This raises the cost of executor hooks; it cannot be a hard
+  boundary because the executor controls the environment.
+- **VM layers** (`--vm-layers <n>`, 1..3): re-obfuscates the generated VM
+  through additional layers with derived seeds. Each layer multiplies output
+  size and runtime cost; 3+ layers automatically disable string encryption
+  (the bytecode keystream still applies).
+- **License hook** (`--license-check-stub <file>`): injects your Lua snippet
+  just before the VM entrypoint. The obfuscator provides the hook point only;
+  the license protocol and server stay your responsibility.
 
 ## Luau
 

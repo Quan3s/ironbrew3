@@ -8,7 +8,7 @@ namespace IronBrew3_CLI
 {
 	class Program
 	{
-		private const string Version = "3.1.1";
+		private const string Version = "3.2.0";
 
 		private static void PrintUsage()
 		{
@@ -39,6 +39,11 @@ Options:
   --luau                         Treat input as Luau source
   --luau-compile <path>          Path to luau-compile (implies --luau)
   --luau-opt <0|1|2>             Luau compiler optimization level
+  --watermark <id>               Hidden build identifier (auto-generated if omitted)
+  --[no-]anti-hook               Detect hooked/replaced globals
+  --integrity-checkpoints <n>    Independent integrity checkpoints (1..8)
+  --vm-layers <n>                Nested VM layers (1..3; default 1)
+  --license-check-stub <file>    Lua snippet injected before the VM entrypoint
   --keep-temp                    Keep the temporary work directory
   -h, --help                     Show this help
   --version                       Show version
@@ -131,6 +136,28 @@ Examples:
 							if (settings.LuauOptimizationLevel < 0 || settings.LuauOptimizationLevel > 2)
 								throw new ArgumentException("--luau-opt must be 0, 1 or 2.");
 							break;
+						case "--watermark":
+							settings.WatermarkId = Require(args, ref i);
+							break;
+						case "--anti-hook":
+							settings.AntiHook = true;
+							break;
+						case "--no-anti-hook":
+							settings.AntiHook = false;
+							break;
+						case "--integrity-checkpoints":
+							settings.IntegrityCheckpoints = ParseInt(args, ref i);
+							if (settings.IntegrityCheckpoints < 1 || settings.IntegrityCheckpoints > 8)
+								throw new ArgumentException("--integrity-checkpoints must be between 1 and 8.");
+							break;
+						case "--vm-layers":
+							settings.VmLayers = ParseInt(args, ref i);
+							if (settings.VmLayers < 1 || settings.VmLayers > 3)
+								throw new ArgumentException("--vm-layers must be between 1 and 3.");
+							break;
+						case "--license-check-stub":
+							settings.LicenseCheckStub = Require(args, ref i);
+							break;
 						case "--mutate":
 							settings.Mutate = true;
 							break;
@@ -218,6 +245,18 @@ Examples:
 				if (seed.HasValue)
 					RandomSource.Reseed(seed.Value);
 
+				if (string.IsNullOrEmpty(settings.WatermarkId))
+					settings.WatermarkId = "IB3-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" +
+					                       RandomSource.Next(0x100000, 0x1000000).ToString("X6");
+
+				if (!quiet)
+				{
+					Console.WriteLine("Watermark: " + settings.WatermarkId);
+					if (settings.VmLayers > 3)
+						Console.Error.WriteLine("WARNING: each VM layer multiplies output size and runtime cost; " +
+						                        "more than 3 layers is rarely practical.");
+				}
+
 				string tempDirectory = Path.Combine(Path.GetTempPath(), "IronBrew3-" + Guid.NewGuid().ToString("N"));
 				Directory.CreateDirectory(tempDirectory);
 				if (keepTemp)
@@ -245,6 +284,12 @@ Examples:
 
 					File.Copy(Path.Combine(tempDirectory, "out.lua"), outputPath, true);
 					Console.WriteLine("Wrote " + output);
+
+					string logPath = Path.Combine(Directory.GetCurrentDirectory(), "ironbrew-builds.log");
+					File.AppendAllText(logPath,
+						$"{DateTime.UtcNow:O}\t{settings.WatermarkId}\tseed={RandomSource.CurrentSeed}\t" +
+						$"layers={settings.VmLayers}\tinput={Path.GetFullPath(input)}\n");
+
 					return 0;
 				}
 				finally

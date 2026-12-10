@@ -393,7 +393,7 @@ namespace IronBrew2.Obfuscator.VM_Generation
 				FoldAdditionalSuperOperators(_c, operators, ref folded);
 		}
 		
-		public string GenerateVM(ObfuscationSettings settings)
+		public string GenerateVM(ObfuscationSettings settings, string licenseCheckCode = "")
 		{
 			List<VOpcode> virtuals = Assembly.GetExecutingAssembly().GetTypes()
 			                                 .Where(t => t.IsSubclassOf(typeof(VOpcode)))
@@ -491,9 +491,20 @@ namespace IronBrew2.Obfuscator.VM_Generation
 
 			ValidateChunk(_context.HeadChunk);
 
-			string crashName = Crash.GenerateName();
 			string envName = NameGenerator.Next("_");
 			string keySetup = GenerateKeySetup();
+
+			int checkpointCount = settings.IntegrityCheck
+				                      ? Math.Max(1, Math.Min(8, settings.IntegrityCheckpoints))
+				                      : 0;
+
+			List<string> crashNames = new List<string>();
+			for (int i = 0; i < checkpointCount + 2; i++)
+				crashNames.Add(Crash.GenerateName());
+
+			string crashName = crashNames[0];
+			string antiHookCapture = settings.AntiHook ? AntiHook.GetCapture() : "";
+			string antiHookGuard = settings.AntiHook ? AntiHook.GetGuard(crashName) : "";
 
 			string vm = "";
 
@@ -510,6 +521,48 @@ namespace IronBrew2.Obfuscator.VM_Generation
 			ShuffleChunk(_context.HeadChunk);
 
 			byte[] bs = new Serializer(_context, settings).SerializeLChunk(_context.HeadChunk);
+
+			string integrityCode = "";
+			string loopIntegritySetup = "";
+			string loopIntegrityCode = "";
+
+			if (checkpointCount > 0 && bs.Length > 0)
+			{
+				int sliceLength = Math.Max(1, (bs.Length + checkpointCount - 1) / checkpointCount);
+
+				for (int i = 0; i < checkpointCount; i++)
+				{
+					int start = i * sliceLength + 1;
+					int end = Math.Min(bs.Length, start + sliceLength - 1);
+					if (start > end)
+						continue;
+
+					int multiplier = RandomSource.Next(1, 128) * 2 + 1;
+					int addend = RandomSource.Next(1, 256);
+					long expected = VMIntegrityCheck.ComputeChecksum(bs, start, end, multiplier, addend);
+					string checkCrash = crashNames[2 + i % (crashNames.Count - 2)];
+
+					integrityCode += VMIntegrityCheck.GetChecksumCheck("ByteString", checkCrash, expected,
+						start, end, multiplier, addend);
+				}
+
+				string counter = NameGenerator.Next("_");
+				int interval = RandomSource.Next(257, 1025);
+				List<Tuple<int, int>> samples = new List<Tuple<int, int>>();
+				HashSet<int> positions = new HashSet<int>();
+
+				int sampleCount = Math.Min(4, bs.Length);
+				while (samples.Count < sampleCount)
+				{
+					int position = RandomSource.Next(1, bs.Length + 1);
+					if (positions.Add(position))
+						samples.Add(Tuple.Create(position, (int) bs[position - 1]));
+				}
+
+				loopIntegritySetup = $"local {counter} = 0;";
+				loopIntegrityCode = VMIntegrityCheck.GetLoopCheck("ByteString",
+					crashNames[crashNames.Count - 1], counter, samples, interval);
+			}
 			
 			vm += @"
 local Byte         = string.byte;
@@ -526,7 +579,9 @@ local Unpack = unpack or table.unpack;
 local ToNumber = tonumber;";
 
 			vm += "\nlocal " + envName + " = GetFEnv();\n";
-			vm += Crash.GetCode(crashName) + "\n";
+			vm += antiHookCapture;
+			foreach (string name in crashNames.Distinct())
+				vm += Crash.GetCode(name) + "\n";
 
 			if (settings.BytecodeCompress)
 			{
@@ -547,8 +602,7 @@ local ToNumber = tonumber;";
 				vm += sb + "';\n";
 			}
 
-			if (settings.IntegrityCheck)
-				vm += VMIntegrityCheck.GetChecksumCheck("ByteString", crashName, VMIntegrityCheck.ComputeChecksum(bs));
+			vm += integrityCode;
 
 			int maxConstants = 0;
 
@@ -745,7 +799,11 @@ local ToNumber = tonumber;";
 				.Replace("OP_C", _context.SlotMapping[3].ToString())
 				.Replace("MAXENUM", (virtuals.Count - 1).ToString())
 				.Replace("CRASH_CALL", crashName + "()")
-				.Replace("SETFENV_GUARD", settings.AntiSetfenv ? SetFenv.GetGuard(envName, crashName) : "");
+				.Replace("SETFENV_GUARD", settings.AntiSetfenv ? SetFenv.GetGuard(envName, crashName) : "")
+				.Replace("ANTIHOOK_GUARD", antiHookGuard)
+				.Replace("LOOP_INTEGRITY_SETUP", loopIntegritySetup)
+				.Replace("LOOP_INTEGRITY", loopIntegrityCode)
+				.Replace("LICENSE_STUB", licenseCheckCode ?? "");
 
 			if (Environment.GetEnvironmentVariable("IB_NO_MANGLE") != "1")
 				vm = VMNameMangler.Mangle(vm);

@@ -36,6 +36,24 @@ namespace IronBrew2.Obfuscator
 		/// <summary>Luau compiler optimization level (0..2).</summary>
 		public int LuauOptimizationLevel;
 
+		/// <summary>
+		/// Hidden build identifier embedded as an unreferenced constant. Used to
+		/// trace leaked builds.
+		/// </summary>
+		public string WatermarkId;
+
+		/// <summary>Detect replaced/hooked sensitive globals in addition to setfenv.</summary>
+		public bool AntiHook;
+
+		/// <summary>Number of independent bytecode integrity checkpoints.</summary>
+		public int IntegrityCheckpoints;
+
+		/// <summary>How many nested VM layers to apply (1..3, 1 = single VM).</summary>
+		public int VmLayers;
+
+		/// <summary>Optional Lua snippet injected before the VM entrypoint.</summary>
+		public string LicenseCheckStub;
+
 		public ObfuscationSettings()
 		{
 			EncryptStrings = true;
@@ -55,6 +73,14 @@ namespace IronBrew2.Obfuscator
 			UseLuau = false;
 			LuauCompilerPath = null;
 			LuauOptimizationLevel = 0;
+			WatermarkId = null;
+			AntiHook = true;
+			IntegrityCheckpoints = 1;
+			VmLayers = 1;
+			LicenseCheckStub = null;
 		}
+
+		public ObfuscationSettings Clone() =>
+			(ObfuscationSettings) MemberwiseClone();
 	}
 }

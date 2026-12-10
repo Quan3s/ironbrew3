@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
 namespace IronBrew2.Obfuscator.Encryption
 {
 	/// <summary>
@@ -11,24 +16,53 @@ namespace IronBrew2.Obfuscator.Encryption
 
 		public static long ComputeChecksum(byte[] data)
 		{
+			return ComputeChecksum(data, 1, data.Length, 131, 1);
+		}
+
+		/// <summary>
+		/// Checksum of a 1-based, inclusive slice using a per-checkpoint
+		/// multiplier and addend.
+		/// </summary>
+		public static long ComputeChecksum(byte[] data, int start, int end, int multiplier, int addend)
+		{
 			long sum = 0;
-			for (int i = 0; i < data.Length; i++)
-				sum = (sum * 131 + data[i] + (i + 1)) % Modulus;
+			int from = Math.Max(0, start - 1);
+			int to = Math.Min(data.Length, end);
+
+			for (int i = from; i < to; i++)
+				sum = (sum * multiplier + data[i] + (i + 1) * addend) % Modulus;
 
 			return sum;
 		}
 
-		public static string GetChecksumCheck(string byteStringName, string crashName, long expected)
+		public static string GetChecksumCheck(string byteStringName, string crashName, long expected,
+		                                      int start, int end, int multiplier, int addend)
 		{
 			return $@"
 do
-	local a, b = 0;
-	for c = 1, #{byteStringName} do
-		a = (a * 131 + Byte({byteStringName}, c) + c) % 2147483648;
+	local a = 0;
+	for c = {start}, {end} do
+		a = (a * {multiplier} + Byte({byteStringName}, c) + c * {addend}) % 2147483648;
 	end;
 	if a ~= {expected} then {crashName}(); end;
 end;
 ";
+		}
+
+		/// <summary>
+		/// Generates a periodic in-loop check that samples a few fixed bytes of
+		/// the embedded bytecode. Cheap enough to run every N VM instructions.
+		/// </summary>
+		public static string GetLoopCheck(string byteStringName, string crashName, string counterName,
+		                                  List<Tuple<int, int>> samples, int interval)
+		{
+			if (samples == null || samples.Count == 0)
+				return "";
+
+			string conditions = string.Join(" or ",
+				samples.Select(s => $"Byte({byteStringName}, {s.Item1}) ~= {s.Item2}"));
+
+			return $"{counterName}={counterName}+1; if {counterName} % {interval} == 0 then if {conditions} then {crashName}(); end; end;";
 		}
 	}
 }

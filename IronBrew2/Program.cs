@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using IronBrew2.Bytecode_Library.Bytecode;
 using IronBrew2.Bytecode_Library.IR;
+using IronBrew2.Extensions;
 using IronBrew2.Luau;
 using IronBrew2.Obfuscator;
 using IronBrew2.Obfuscator.Control_Flow;
@@ -163,6 +164,23 @@ namespace IronBrew2
 
 		public static bool Obfuscate(string path, string input, ObfuscationSettings settings, out string error)
 		{
+			ObfuscationSettings effective = settings;
+
+			if (settings.VmLayers > 2 && (settings.EncryptStrings || settings.EncryptImportantStrings))
+			{
+				effective = settings.Clone();
+				effective.EncryptStrings = false;
+				effective.EncryptImportantStrings = false;
+
+				Console.Error.WriteLine(
+					"WARNING: string encryption is disabled for 3+ VM layers (bytecode keystream protection still applies).");
+			}
+
+			return ObfuscateLayered(path, input, effective, Math.Max(1, settings.VmLayers), out error);
+		}
+
+		private static bool ObfuscateLayered(string path, string input, ObfuscationSettings settings, int layers, out string error)
+		{
 			try
 			{
 				error = "";
@@ -178,8 +196,9 @@ namespace IronBrew2
 				if (!File.Exists(input))
 					throw new Exception("Invalid input file.");
 
-				bool isLuau = settings.UseLuau ||
-				              string.Equals(Path.GetExtension(input), ".luau", StringComparison.OrdinalIgnoreCase);
+				bool isLuau = layers == settings.VmLayers &&
+				              (settings.UseLuau ||
+				               string.Equals(Path.GetExtension(input), ".luau", StringComparison.OrdinalIgnoreCase));
 
 				Chunk lChunk;
 
@@ -301,6 +320,25 @@ namespace IronBrew2
 					cf.DoChunks();
 				}
 
+				if (!string.IsNullOrEmpty(settings.WatermarkId))
+				{
+					lChunk.Constants.Add(new Constant
+					{
+						Type = ConstantType.String,
+						Data = settings.WatermarkId
+					});
+					lChunk.UpdateMappings();
+				}
+
+				string licenseCode = "";
+				if (!string.IsNullOrEmpty(settings.LicenseCheckStub))
+				{
+					if (!File.Exists(settings.LicenseCheckStub))
+						throw new FileNotFoundException("License check stub not found.", settings.LicenseCheckStub);
+
+					licenseCode = File.ReadAllText(settings.LicenseCheckStub, _fuckingLua);
+				}
+
 				Console.WriteLine("Serializing...");
 				
 				//shuffle stuff
@@ -310,7 +348,7 @@ namespace IronBrew2
 				ObfuscationContext context = new ObfuscationContext(lChunk);
 
 				string t2 = Path.Combine(path, "t2.lua");
-				string c = new Generator(context).GenerateVM(settings);
+				string c = new Generator(context).GenerateVM(settings, licenseCode);
 
 				//string byteLocal = c.Substring(null, "\n");
 				//string rest = c.Substring("\n");
@@ -389,6 +427,18 @@ IronBrew3:tm: obfuscation; Version 3.0.2
 ]]
 
 " + File.ReadAllText(t3, _fuckingLua).Replace("\n", " "), _fuckingLua);
+
+				if (layers > 1)
+				{
+					string nextInput = Path.Combine(path, "layer" + layers + ".lua");
+					File.Copy(Path.Combine(path, "out.lua"), nextInput, true);
+
+					RandomSource.Reseed(unchecked(RandomSource.CurrentSeed * 1664525 + layers * 1013904223));
+
+					Console.WriteLine("Applying VM layer " + (settings.VmLayers - layers + 2) + "/" + settings.VmLayers + "...");
+					return ObfuscateLayered(path, nextInput, settings, layers - 1, out error);
+				}
+
 				return true;
 			}
 			catch (Exception e)

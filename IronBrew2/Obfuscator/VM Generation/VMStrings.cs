@@ -141,6 +141,7 @@ local function Wrap(Chunk, Upvalues, Env)
 
 	return function(...)
 		SETFENV_GUARD
+		ANTIHOOK_GUARD
 		local Instr  = Instr; 
 		local Proto  = Proto; 
 		local Params = Params;
@@ -169,17 +170,20 @@ local function Wrap(Chunk, Upvalues, Env)
 
 		local Inst;
 		local Enum;	
+		LOOP_INTEGRITY_SETUP
 
 		while true do
 			Inst		= Instr[InstrPoint];
 			if not Inst then CRASH_CALL end;
-			Enum		= Inst[OP_ENUM];";
+			Enum		= Inst[OP_ENUM];
+			LOOP_INTEGRITY";
 
 		public static string VMP3 = @"
 			InstrPoint	= InstrPoint + 1;
 		end;
     end;
 end;	
+LICENSE_STUB
 return Wrap(Deserialize(), {}, GetFEnv())();
 ";
 		public static string VMP2_LI = @"
@@ -191,6 +195,7 @@ local function Wrap(Chunk, Upvalues, Env)
 
 	return function(...)
 		SETFENV_GUARD
+		ANTIHOOK_GUARD
 		local InstrPoint = 1;
 		local Top = -1;
 
@@ -221,11 +226,13 @@ local function Wrap(Chunk, Upvalues, Env)
 
 			local Inst;
 			local Enum;	
+			LOOP_INTEGRITY_SETUP
 
 			while true do
 				Inst		= Instr[InstrPoint];
 				if not Inst then CRASH_CALL end;
-				Enum		= Inst[OP_ENUM];";
+				Enum		= Inst[OP_ENUM];
+				LOOP_INTEGRITY";
 		
 		public static string VMP3_LI = @"
 				InstrPoint	= InstrPoint + 1;
@@ -240,7 +247,9 @@ local function Wrap(Chunk, Upvalues, Env)
 			return Unpack(A, 2, B)
 		end;
 	end;
-end;	
+end;
+
+LICENSE_STUB
 return Wrap(Deserialize(), {}, GetFEnv())();
 ";
 	}

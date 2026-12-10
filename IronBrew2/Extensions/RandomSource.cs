@@ -14,10 +14,15 @@ namespace IronBrew2.Extensions
 		private static readonly object _lock = new object();
 		private static Random _random = CreateRandom();
 
+		/// <summary>The seed used by the current generator (for build logs).</summary>
+		public static int CurrentSeed { get; private set; }
+
 		private static Random CreateRandom()
 		{
 			byte[] seed = RandomNumberGenerator.GetBytes(8);
-			return new Random(BitConverter.ToInt32(seed, 0));
+			int value = BitConverter.ToInt32(seed, 0);
+			CurrentSeed = value;
+			return new Random(value);
 		}
 
 		/// <summary>
@@ -27,7 +32,10 @@ namespace IronBrew2.Extensions
 		public static void Reseed(int seed)
 		{
 			lock (_lock)
+			{
+				CurrentSeed = seed;
 				_random = new Random(seed);
+			}
 		}
 
 		public static int Next(int maxValue)
