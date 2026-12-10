@@ -31,6 +31,7 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 		private byte[] SerializeLChunk(Chunk chunk, bool factorXor)
 		{
 			List<byte> bytes = new List<byte>();
+			ChunkLayout layout = ChunkLayout.Create();
 
 			void WriteByte(byte b)
 			{
@@ -79,7 +80,7 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 			{
 				if (inst.InstructionType == InstructionType.Data)
 				{
-					WriteByte((byte) (1 << (_context.DescriptorDataStart - 1)));
+					WriteByte((byte) (1 << (layout.DescriptorDataStart - 1)));
 					return;
 				}
 				inst.UpdateRegisters();
@@ -95,14 +96,14 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 					virtualOpcode?.Mutate(inst);
 				}
 
-				int t = _context.InstructionTypeMapping[(int)inst.InstructionType];
+				int t = layout.InstructionTypeMapping[(int)inst.InstructionType];
 				int m = (int)inst.ConstantMask;
 
-				int descriptor = (t << (_context.DescriptorTypeStart - 1)) |
-				                 (m << (_context.DescriptorMaskStart - 1));
+				int descriptor = (t << (layout.DescriptorTypeStart - 1)) |
+				                 (m << (layout.DescriptorMaskStart - 1));
 
 				WriteByte((byte) descriptor);
-				WriteInt16((short)((opCode * _context.EnumMultiplier + _context.EnumOffset) & 0xFFFF));
+				WriteInt16((short)((opCode * layout.EnumMultiplier + layout.EnumOffset) & 0xFFFF));
 				WriteInt16((short)inst.A);
 				
 				int b = inst.B;
@@ -111,11 +112,11 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 				switch (inst.InstructionType)
 				{
 					case InstructionType.AsBx:
-						b += _context.AsBxBias;
+						b += layout.AsBxBias;
 						WriteInt32(b);
 						break;
 					case InstructionType.AsBxC:
-						b += _context.AsBxBias;
+						b += layout.AsBxBias;
 						WriteInt32(b);
 						WriteInt16((short)c);
 						break;
@@ -129,13 +130,25 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 				}
 				
 			}
+
+			// Per-function layout header, read by the VM before the chunk body.
+			WriteInt16((short) layout.EnumMultiplier);
+			WriteInt16((short) layout.EnumInverse);
+			WriteInt16((short) layout.EnumOffset);
+			foreach (int tag in layout.ConstantMapping)
+				WriteInt16((short) tag);
+			WriteByte((byte) layout.DescriptorDataStart);
+			WriteByte((byte) layout.DescriptorTypeStart);
+			WriteByte((byte) layout.DescriptorMaskStart);
+			WriteByte((byte) layout.PackInstructionTypeMapping());
+			WriteInt32(layout.AsBxBias);
 			
 			chunk.UpdateMappings();
 			
 			WriteInt32(chunk.Constants.Count);
 			foreach (Constant c in chunk.Constants)
 			{
-				WriteInt16((short)_context.ConstantMapping[(int)c.Type]);
+				WriteInt16((short)layout.ConstantMapping[(int)c.Type]);
 				switch (c.Type)
 				{
 					case ConstantType.Boolean:

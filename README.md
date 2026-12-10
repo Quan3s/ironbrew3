@@ -101,6 +101,9 @@ IronBrew3 <input.lua> [options]
   state, instead of a single byte key embedded as a plaintext number.
 - **Randomized instruction layout** – the Enum/A/B/C slots are a per-build
   permutation, and virtual opcode ids are stored as `(id * odd) mod 65536`.
+- **Per-function encoding** – every serialized function carries its own header
+  with opcode multiplier/offset, constant tags, descriptor layout, instruction
+  type mapping and AsBx bias, so there is no single format to reverse.
 - **Random constant tags** – each constant type gets a distinct 16-bit tag
   instead of one of four small values.
 - **Handler morphing** – VM handler bodies get renamed locals, expanded numeric
@@ -112,6 +115,10 @@ IronBrew3 <input.lua> [options]
 - **Integrity checks** – a checksum over the embedded bytecode and bounds checks
   on decoded opcodes; failures call a randomized crash routine.
 - **Environment guard** – detects `setfenv` replacement of the VM environment.
+- **Hook detection** – sensitive globals (`setfenv`, `getfenv`, `pcall`, `error`,
+  `rawequal`, `rawget`, `rawset`, `load`, `loadstring`, `string.dump`, debug
+  helpers, `game.HttpGet`) are captured at startup and checked for replacement,
+  Lua-wrapper hooks and active debug hooks.
 - **Control-flow passes** – jump bouncing, believable dead blocks, numeric
   constant splitting, test duplication and Eq/Lt/Le comparison rewriting run
   automatically.

@@ -20,7 +20,7 @@ namespace IronBrew2
 {
 	public static class IB2
 	{
-		public const string Version = "3.3.0";
+		public const string Version = "3.4.0";
 
 		private static Encoding _fuckingLua = Encoding.Latin1;
 		private static string _extractedLuaDirectory;

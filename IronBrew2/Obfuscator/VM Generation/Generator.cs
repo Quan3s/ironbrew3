@@ -648,10 +648,8 @@ local ToNumber = tonumber;";
 			ComputeConstants(_context.HeadChunk);
 
 			vm += VMStrings.VMP1
-				.Replace("XOR_KEY_SETUP", keySetup)
-				.Replace("CONST_BOOL", _context.ConstantMapping[1].ToString())
-				.Replace("CONST_FLOAT", _context.ConstantMapping[2].ToString())
-				.Replace("CONST_STRING", _context.ConstantMapping[3].ToString());
+				.Replace("CHUNK_LAYOUT_HEADER", GenerateChunkLayoutHeader())
+				.Replace("XOR_KEY_SETUP", keySetup);
 			
 			for (int i = 0; i < (int) ChunkStep.StepCount; i++)
 			{
@@ -664,24 +662,24 @@ local ToNumber = tonumber;";
 						vm +=
 							$@"for Idx=1,gBits32() do 
 									local Descriptor = gBits8();
-									if (gBit(Descriptor, {_context.DescriptorDataStart}, {_context.DescriptorDataEnd}) == 0) then
-										local Type = gBit(Descriptor, {_context.DescriptorTypeStart}, {_context.DescriptorTypeEnd});
-										local Mask = gBit(Descriptor, {_context.DescriptorMaskStart}, {_context.DescriptorMaskEnd});
+									if (gBit(Descriptor, DS, DS) == 0) then
+										local Type = gBit(Descriptor, TS, TS + 1);
+										local Mask = gBit(Descriptor, MS, MS + 2);
 										
 										local Inst = {{}};
-										Inst[OP_ENUM] = ((gBits16() - {_context.EnumOffset}) % 65536 * {_context.EnumInverse}) % 65536;
+										Inst[OP_ENUM] = ((gBits16() - EO) % 65536 * EI) % 65536;
 										if Inst[OP_ENUM] > MAXENUM then CRASH_CALL end;
 										Inst[OP_A] = gBits16();
 	
-										if (Type == {_context.InstructionTypeMapping[0]}) then 
+										if (Type == TM[1]) then 
 											Inst[OP_B] = gBits16(); 
 											Inst[OP_C] = gBits16();
-										elseif(Type=={_context.InstructionTypeMapping[1]}) then 
+										elseif(Type==TM[2]) then 
 											Inst[OP_B] = gBits32();
-										elseif(Type=={_context.InstructionTypeMapping[2]}) then 
-											Inst[OP_B] = gBits32() - {_context.AsBxBias}
-										elseif(Type=={_context.InstructionTypeMapping[3]}) then 
-											Inst[OP_B] = gBits32() - {_context.AsBxBias}
+										elseif(Type==TM[3]) then 
+											Inst[OP_B] = gBits32() - BIAS
+										elseif(Type==TM[4]) then 
+											Inst[OP_B] = gBits32() - BIAS
 											Inst[OP_C] = gBits16();
 										end;
 	
@@ -841,9 +839,22 @@ local ToNumber = tonumber;";
 			return vm;
 		}
 
-		private string GenerateKeySetup()
+		private string GenerateChunkLayoutHeader()
 		{
-			return $@"
+			return @"
+local EM, EI, EO = gBits16(), gBits16(), gBits16();
+local CT = {gBits16(), gBits16(), gBits16(), gBits16()};
+local DS, TS, MS = gBits8(), gBits8(), gBits8();
+local TP = gBits8();
+local TM = {TP % 4};
+TP = (TP - TP % 4) / 4; TM[2] = TP % 4;
+TP = (TP - TP % 4) / 4; TM[3] = TP % 4;
+TM[4] = (TP - TP % 4) / 4;
+local BIAS = gBits32();";
+		}
+
+		private string GenerateKeySetup()
+		{			return $@"
 local K1 = Char({string.Join(", ", _context.XorKeyA)});
 local K2 = Char({string.Join(", ", _context.XorKeyB)});
 local XPos, XState = 0, {_context.XorSeed};

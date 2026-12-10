@@ -25,11 +25,13 @@ local hookedFunctions = {
 	{capturedEnvironment, ""rawget"", rawget},
 	{capturedEnvironment, ""rawset"", rawset},
 	{capturedEnvironment, ""loadstring"", loadstring},
-	{capturedEnvironment, ""load"", load}
+	{capturedEnvironment, ""load"", load},
+	{string, ""dump"", string.dump}
 };
 if debug then
 	hookedFunctions[#hookedFunctions + 1] = {debug, ""getinfo"", debug.getinfo};
 	hookedFunctions[#hookedFunctions + 1] = {debug, ""sethook"", debug.sethook};
+	hookedFunctions[#hookedFunctions + 1] = {debug, ""gethook"", debug.gethook};
 	hookedFunctions[#hookedFunctions + 1] = {debug, ""getupvalue"", debug.getupvalue};
 	hookedFunctions[#hookedFunctions + 1] = {debug, ""setupvalue"", debug.setupvalue};
 end;

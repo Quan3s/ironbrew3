@@ -117,6 +117,7 @@ local function Deserialize()
 		nil,
 		Lines
 	};
+	CHUNK_LAYOUT_HEADER
 	local ConstCount = gBits32()
     local Consts = {}
 
@@ -124,9 +125,9 @@ local function Deserialize()
 		local Type = gBits16();
 		local Cons;
 	
-		if(Type==CONST_BOOL) then Cons = (gBits8() ~= 0);
-		elseif(Type==CONST_FLOAT) then Cons = gFloat();
-		elseif(Type==CONST_STRING) then Cons = gString();
+		if(Type==CT[2]) then Cons = (gBits8() ~= 0);
+		elseif(Type==CT[3]) then Cons = gFloat();
+		elseif(Type==CT[4]) then Cons = gString();
 		end;
 		
 		Consts[Idx] = Cons;
