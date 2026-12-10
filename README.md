@@ -153,8 +153,15 @@ entropy. The resulting file requires `loadstring` or `load` at runtime.
 ## Luau
 
 Luau input is supported through a dedicated front-end (see
-[docs/luau-support.md](docs/luau-support.md)). It needs a matching
-`luau-compile` binary:
+[docs/luau-support.md](docs/luau-support.md)). Published Linux binaries already
+embed a matching `luau-compile` for x64, ARM64 and ARM32, so one file is enough:
+
+```bash
+IronBrew3 script.luau -o protected.lua
+```
+
+On other platforms, or when you want a specific Luau version, provide the
+compiler explicitly:
 
 ```bash
 IronBrew3 script.luau -o protected.lua \

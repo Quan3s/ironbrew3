@@ -15,6 +15,10 @@
         <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
         <DebugType>embedded</DebugType>
 
+        <!-- Optional directory containing luau-compile per RID, embedded into
+             the published executable. See scripts/build-all.sh. -->
+        <LuauCompilerDir Condition="'$(LuauCompilerDir)' == ''">$(MSBuildThisFileDirectory)Luau</LuauCompilerDir>
+
         <!-- Cross-architecture publish targets: x64, ARM64 and ARM32. -->
         <RuntimeIdentifiers>linux-x64;linux-arm64;linux-arm;win-x64;win-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
     </PropertyGroup>
@@ -29,6 +33,23 @@
              runtime. -->
         <EmbeddedResource Include="..\Lua\**\*">
             <LogicalName>Lua/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+        </EmbeddedResource>
+
+        <!-- Optional per-architecture Luau compiler, embedded under
+             LuauCompile/<rid> and extracted at runtime. -->
+        <EmbeddedResource Include="$(LuauCompilerDir)/linux-x64/luau-compile"
+                          Condition="('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'linux-x64') and Exists('$(LuauCompilerDir)/linux-x64/luau-compile')">
+            <LogicalName>LuauCompile/linux-x64</LogicalName>
+        </EmbeddedResource>
+
+        <EmbeddedResource Include="$(LuauCompilerDir)/linux-arm64/luau-compile"
+                          Condition="('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'linux-arm64') and Exists('$(LuauCompilerDir)/linux-arm64/luau-compile')">
+            <LogicalName>LuauCompile/linux-arm64</LogicalName>
+        </EmbeddedResource>
+
+        <EmbeddedResource Include="$(LuauCompilerDir)/linux-arm/luau-compile"
+                          Condition="('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'linux-arm') and Exists('$(LuauCompilerDir)/linux-arm/luau-compile')">
+            <LogicalName>LuauCompile/linux-arm</LogicalName>
         </EmbeddedResource>
     </ItemGroup>
 

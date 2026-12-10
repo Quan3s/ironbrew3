@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using IronBrew2.Bytecode_Library.Bytecode;
@@ -19,10 +20,11 @@ namespace IronBrew2
 {
 	public static class IB2
 	{
-		public const string Version = "3.2.1";
+		public const string Version = "3.3.0";
 
 		private static Encoding _fuckingLua = Encoding.Latin1;
 		private static string _extractedLuaDirectory;
+		private static string _extractedLuauCompiler;
 
 		private static string GetApplicationDirectory()
 		{
@@ -165,6 +167,68 @@ namespace IronBrew2
 			return bytecodePath;
 		}
 
+		/// <summary>
+		/// Resolves the Luau compiler: explicit path, then a compiler embedded in
+		/// the executable for the current architecture, then PATH.
+		/// </summary>
+		private static string GetLuauCompiler(string applicationDirectory, ObfuscationSettings settings)
+		{
+			if (!string.IsNullOrEmpty(settings.LuauCompilerPath))
+				return FindLuaExecutable(applicationDirectory, settings.LuauCompilerPath);
+
+			string embedded = ExtractEmbeddedLuauCompiler();
+			if (embedded != null)
+				return embedded;
+
+			return FindLuaExecutable(applicationDirectory, "luau-compile");
+		}
+
+		private static string ExtractEmbeddedLuauCompiler()
+		{
+			if (!string.IsNullOrEmpty(_extractedLuauCompiler) && File.Exists(_extractedLuauCompiler))
+				return _extractedLuauCompiler;
+
+			if (!OperatingSystem.IsLinux())
+				return null;
+
+			string rid;
+			switch (RuntimeInformation.ProcessArchitecture)
+			{
+				case Architecture.X64:
+					rid = "linux-x64";
+					break;
+				case Architecture.Arm64:
+					rid = "linux-arm64";
+					break;
+				case Architecture.Arm:
+					rid = "linux-arm";
+					break;
+				default:
+					return null;
+			}
+
+			Assembly assembly = Assembly.GetEntryAssembly() ?? typeof(IB2).Assembly;
+			using Stream stream = assembly.GetManifestResourceStream("LuauCompile/" + rid);
+			if (stream == null)
+				return null;
+
+			string version = assembly.GetName().Version?.ToString() ?? "0";
+			string directory = Path.Combine(Path.GetTempPath(), "IronBrew3-luau-" + version);
+			Directory.CreateDirectory(directory);
+
+			string path = Path.Combine(directory, "luau-compile");
+			string temporary = path + ".tmp-" + Environment.ProcessId;
+
+			using (FileStream output = File.Create(temporary))
+				stream.CopyTo(output);
+
+			File.Move(temporary, path, true);
+			File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+			_extractedLuauCompiler = path;
+			return path;
+		}
+
 		private static string CompressedOutputBootstrap(string code)
 		{
 			List<int> compressed = Generator.Compress(_fuckingLua.GetBytes(code));
@@ -240,7 +304,19 @@ namespace IronBrew2
 					Console.WriteLine("Compiling Luau...");
 
 					string source = new ConstantEncryption(settings, File.ReadAllText(input, _fuckingLua)).EncryptStrings();
-					string luauCompiler = FindLuaExecutable(applicationDirectory, settings.LuauCompilerPath ?? "luau-compile");
+
+					string luauCompiler;
+					try
+					{
+						luauCompiler = GetLuauCompiler(applicationDirectory, settings);
+					}
+					catch (FileNotFoundException)
+					{
+						throw new FileNotFoundException(
+							"luau-compile was not found. This build has no embedded compiler for your platform; " +
+							"install the Luau tools, put luau-compile on PATH, or pass --luau-compile <path>.");
+					}
+
 					string luauBytecode = CompileLuau(path, source, luauCompiler, settings.LuauOptimizationLevel);
 
 					LuauBytecodeFile luauFile = LuauDeserializer.Deserialize(File.ReadAllBytes(luauBytecode));
@@ -276,7 +352,8 @@ namespace IronBrew2
 
 					if (proc.ExitCode != 0 || !File.Exists(l))
 					{
-						error = string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err;
+						error = (string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err) +
+					        "\nHint: if this is Luau code, pass --luau (requires luau-compile on PATH or --luau-compile <path>).";
 						return false;
 					}
 
@@ -337,7 +414,8 @@ namespace IronBrew2
 
 					if (proc.ExitCode != 0 || !File.Exists(l))
 					{
-						error = string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err;
+						error = (string.IsNullOrWhiteSpace(err) ? "Lua compiler exited with code " + proc.ExitCode + "." : err) +
+					        "\nHint: if this is Luau code, pass --luau (requires luau-compile on PATH or --luau-compile <path>).";
 						return false;
 					}
 

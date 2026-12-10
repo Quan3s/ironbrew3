@@ -12,6 +12,9 @@ The project now has a Luau front-end:
   the Lua 5.1 IR consumed by the VM generator.
 - The CLI auto-detects `.luau` files, or `--luau` / `--luau-compile <path>`.
   `--luau-opt <0|1|2>` selects the Luau compiler optimization level.
+- Published Linux binaries embed `luau-compile` for their own architecture
+  (x64, ARM64, ARM32) and extract it at runtime. Other platforms must provide
+  it on PATH or through `--luau-compile`.
 
 Because Luau bytecode is explicitly unstable, the Luau version must match the
 loader. Unsupported opcodes raise a descriptive exception instead of producing
