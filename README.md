@@ -119,6 +119,10 @@ IronBrew3 <input.lua> [options]
   `rawequal`, `rawget`, `rawset`, `load`, `loadstring`, `string.dump`, debug
   helpers, `game.HttpGet`) are captured at startup and checked for replacement,
   Lua-wrapper hooks and active debug hooks.
+- **Seeded HMAC-DRBG randomness** – `--seed` accepts any string (mixed case,
+  digits, punctuation); its SHA-256 hash is the master key of an HMAC-DRBG
+  generator and each function gets its own derived stream. The same seed
+  string always reproduces the same build.
 - **Control-flow passes** – jump bouncing, believable dead blocks, numeric
   constant splitting, test duplication and Eq/Lt/Le comparison rewriting run
   automatically.
