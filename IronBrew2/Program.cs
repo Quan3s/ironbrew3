@@ -19,6 +19,8 @@ namespace IronBrew2
 {
 	public static class IB2
 	{
+		public const string Version = "3.2.1";
+
 		private static Encoding _fuckingLua = Encoding.Latin1;
 		private static string _extractedLuaDirectory;
 
@@ -426,7 +428,7 @@ namespace IronBrew2
 				Console.WriteLine("Watermark...");
 				
 				File.WriteAllText(Path.Combine(path, "out.lua"), @"--[[
-IronBrew3:tm: obfuscation; Version 3.0.2
+IronBrew3:tm: obfuscation; Version " + IB2.Version + @"
 
 ........................................................................................................................................................................................................
 ........................................................................................................................................................................................................
