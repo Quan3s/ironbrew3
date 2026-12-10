@@ -99,6 +99,33 @@ namespace IronBrew2.Obfuscator.VM_Generation
 			return sb.ToString();
 		}
 
+		public static int Base36Width(List<int> values)
+		{
+			int max = values.Count == 0 ? 0 : values.Max();
+			int width = 1;
+			long limit = 36;
+			while (limit <= max)
+			{
+				width++;
+				limit *= 36;
+			}
+
+			return width;
+		}
+
+		public static string FixedBase36(List<int> values, int width)
+		{
+			StringBuilder sb = new StringBuilder(values.Count * width);
+			foreach (int value in values)
+			{
+				string digits = ToBase36((ulong) value);
+				sb.Append('0', width - digits.Length);
+				sb.Append(digits);
+			}
+
+			return sb.ToString();
+		}
+
 		public List<OpMutated> GenerateMutations(List<VOpcode> opcodes)
 		{
 			List<OpMutated> mutated = new List<OpMutated>();
@@ -585,8 +612,11 @@ local ToNumber = tonumber;";
 
 			if (settings.BytecodeCompress)
 			{
-				vm += "local function decompress(b)local c,d,e=\"\",\"\",{}local f=256;local g={}for h=0,f-1 do g[h]=Char(h)end;local i=1;local function k()local l=ToNumber(Sub(b, i,i),36)i=i+1;local m=ToNumber(Sub(b, i,i+l-1),36)i=i+l;return m end;c=Char(k())e[1]=c;while i<#b do local n=k()if g[n]then d=g[n]else d=c..Sub(c, 1,1)end;g[f]=c..Sub(d, 1,1)e[#e+1],c,f=d,d,f+1 end;return table.concat(e)end;";
-				vm += "local ByteString=decompress('" + CompressedToString(Compress(bs)) + "');\n";
+				List<int> compressed = Compress(bs);
+				int width = Base36Width(compressed);
+
+				vm += "local function decompress(b)local c,d,e=\"\",\"\",{}local f=256;local g={}for h=0,f-1 do g[h]=Char(h)end;local i=1;local w=" + width + ";local function k()local m=ToNumber(Sub(b,i,i+w-1),36)i=i+w;return m end;c=Char(k())e[1]=c;while i<=#b do local n=k()if g[n]then d=g[n]else d=c..Sub(c, 1,1)end;g[f]=c..Sub(d, 1,1)e[#e+1],c,f=d,d,f+1 end;return table.concat(e)end;";
+				vm += "local ByteString=decompress('" + FixedBase36(compressed, width) + "');\n";
 			}
 			else
 			{

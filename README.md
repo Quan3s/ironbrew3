@@ -75,6 +75,7 @@ IronBrew3 <input.lua> [options]
 --max-mega-super <n>      Maximum mega super operators
 --max-mini-super <n>      Maximum mini super operators
 --[no-]compress           Bytecode compression
+--[no-]compress-output    Compress the generated VM source
 --[no-]encrypt-strings    Encrypt every string literal
 --[no-]encrypt-important  Encrypt security-relevant literals
 --decrypt-table-len <n>   String decryptor key length cap
@@ -140,6 +141,14 @@ Lua source to request the maximum control-flow mode for a region.
 - **License hook** (`--license-check-stub <file>`): injects your Lua snippet
   just before the VM entrypoint. The obfuscator provides the hook point only;
   the license protocol and server stay your responsibility.
+
+## Output size
+
+`--compress-output` LZW-compresses the generated VM source and wraps it in a
+small self-decompressing bootstrap. The compressed form is most effective on
+large or multi-layer builds (a 3-layer build shrinks from ~474 KB to ~128 KB);
+single small scripts may see little or no gain because obfuscated code has high
+entropy. The resulting file requires `loadstring` or `load` at runtime.
 
 ## Luau
 

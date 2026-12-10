@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -160,6 +161,36 @@ namespace IronBrew2
 				throw new Exception("Luau compiler failed: " + error);
 
 			return bytecodePath;
+		}
+
+		private static string CompressedOutputBootstrap(string code)
+		{
+			List<int> compressed = Generator.Compress(_fuckingLua.GetBytes(code));
+
+			int max = compressed.Count == 0 ? 0 : compressed.Max();
+			int width = 1;
+			long limit = 36;
+			while (limit <= max)
+			{
+				width++;
+				limit *= 36;
+			}
+
+			StringBuilder data = new StringBuilder(compressed.Count * width);
+			foreach (int value in compressed)
+			{
+				string digits = Generator.ToBase36((ulong) value);
+				data.Append('0', width - digits.Length);
+				data.Append(digits);
+			}
+
+			return "local b='" + data + "';local w=" + width + ";" +
+			       "local function d(b)local c,d,e=\"\",\"\",{}local f=256;local g={}for h=0,f-1 do g[h]=string.char(h)end;" +
+			       "local i=1;local function k()local m=tonumber(string.sub(b,i,i+w-1),36)i=i+w;return m end;" +
+			       "c=string.char(k())e[1]=c;" +
+			       "while i<=#b do local n=k()if g[n]then d=g[n]else d=c..string.sub(c,1,1)end;" +
+			       "g[f]=c..string.sub(d,1,1)e[#e+1],c,f=d,d,f+1 end;return table.concat(e)end;" +
+			       "return (loadstring or load)(d(b))();";
 		}
 
 		public static bool Obfuscate(string path, string input, ObfuscationSettings settings, out string error)
@@ -388,6 +419,10 @@ namespace IronBrew2
 					return false;
 				}
 				
+				string finalCode = File.ReadAllText(t3, _fuckingLua).Replace("\n", " ");
+				if (settings.CompressOutput)
+					finalCode = CompressedOutputBootstrap(finalCode);
+
 				Console.WriteLine("Watermark...");
 				
 				File.WriteAllText(Path.Combine(path, "out.lua"), @"--[[
@@ -426,7 +461,7 @@ IronBrew3:tm: obfuscation; Version 3.0.2
 ........................................................................................................................................................................................................
 ]]
 
-" + File.ReadAllText(t3, _fuckingLua).Replace("\n", " "), _fuckingLua);
+" + finalCode, _fuckingLua);
 
 				if (layers > 1)
 				{

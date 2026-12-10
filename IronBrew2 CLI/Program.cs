@@ -30,6 +30,7 @@ Options:
   --max-mega-super <n>            Maximum mega super operators
   --max-mini-super <n>            Maximum mini super operators
   --[no-]compress                Enable/disable bytecode compression
+  --[no-]compress-output         Compress the generated VM source (smaller file)
   --[no-]encrypt-strings         Encrypt every string literal
   --[no-]encrypt-important       Encrypt security-relevant string literals
   --decrypt-table-len <n>         String decryptor key length cap
@@ -157,6 +158,12 @@ Examples:
 							break;
 						case "--license-check-stub":
 							settings.LicenseCheckStub = Require(args, ref i);
+							break;
+						case "--compress-output":
+							settings.CompressOutput = true;
+							break;
+						case "--no-compress-output":
+							settings.CompressOutput = false;
 							break;
 						case "--mutate":
 							settings.Mutate = true;

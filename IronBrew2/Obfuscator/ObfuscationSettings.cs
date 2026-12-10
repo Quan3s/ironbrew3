@@ -54,6 +54,12 @@ namespace IronBrew2.Obfuscator
 		/// <summary>Optional Lua snippet injected before the VM entrypoint.</summary>
 		public string LicenseCheckStub;
 
+		/// <summary>
+		/// LZW-compress the generated VM source and wrap it in a small
+		/// self-decompressing bootstrap. Smaller output, slightly slower startup.
+		/// </summary>
+		public bool CompressOutput;
+
 		public ObfuscationSettings()
 		{
 			EncryptStrings = true;
@@ -78,6 +84,7 @@ namespace IronBrew2.Obfuscator
 			IntegrityCheckpoints = 1;
 			VmLayers = 1;
 			LicenseCheckStub = null;
+			CompressOutput = false;
 		}
 
 		public ObfuscationSettings Clone() =>
