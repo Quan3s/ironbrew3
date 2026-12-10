@@ -63,7 +63,7 @@ Verified targets: `linux-x64`, `linux-arm64`, `linux-arm` (ARMHF).
 IronBrew3 <input.lua> [options]
 
 -o, --output <file>       Output file (default: out.lua)
---seed <number>           Deterministic build seed
+--seed <value>            Deterministic build seed (any string, 64-bit)
 --quiet                   Suppress progress output
 --keep-temp               Keep the temporary work directory
 
