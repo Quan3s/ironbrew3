@@ -20,7 +20,7 @@ namespace IronBrew2
 {
 	public static class IB2
 	{
-		public const string Version = "3.4.0";
+		public const string Version = "3.5.0";
 
 		private static Encoding _fuckingLua = Encoding.Latin1;
 		private static string _extractedLuaDirectory;
@@ -548,7 +548,7 @@ IronBrew3:tm: obfuscation; Version " + IB2.Version + @"
 					string nextInput = Path.Combine(path, "layer" + layers + ".lua");
 					File.Copy(Path.Combine(path, "out.lua"), nextInput, true);
 
-					RandomSource.Reseed(unchecked(RandomSource.CurrentSeed * 1664525 + layers * 1013904223));
+					RandomSource.Reseed(RandomSource.Derive(RandomSource.CurrentSeed, layers));
 
 					Console.WriteLine("Applying VM layer " + (settings.VmLayers - layers + 2) + "/" + settings.VmLayers + "...");
 					return ObfuscateLayered(path, nextInput, settings, layers - 1, out error);

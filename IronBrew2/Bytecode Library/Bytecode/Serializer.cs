@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using IronBrew2.Bytecode_Library.IR;
 using IronBrew2.Obfuscator;
+using IronBrew2.Extensions;
 using IronBrew2.Obfuscator.Encryption;
 
 namespace IronBrew2.Bytecode_Library.Bytecode
@@ -14,6 +15,7 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 		private ObfuscationSettings _settings;
 		private Encoding _latin1 = Encoding.Latin1;
 		private XorKeystream _keystream;
+		private int _functionCounter;
 
 		public Serializer(ObfuscationContext context, ObfuscationSettings settings)
 		{
@@ -25,13 +27,14 @@ namespace IronBrew2.Bytecode_Library.Bytecode
 		{
 			_keystream = new XorKeystream(_context.XorSeed, _context.XorKeyA, _context.XorKeyB,
 				_context.XorMul, _context.XorAdd);
+			_functionCounter = 0;
 			return SerializeLChunk(chunk, true);
 		}
 
 		private byte[] SerializeLChunk(Chunk chunk, bool factorXor)
 		{
 			List<byte> bytes = new List<byte>();
-			ChunkLayout layout = ChunkLayout.Create();
+			ChunkLayout layout = ChunkLayout.Create(RandomSource.Fork("func:" + _functionCounter++));
 
 			void WriteByte(byte b)
 			{

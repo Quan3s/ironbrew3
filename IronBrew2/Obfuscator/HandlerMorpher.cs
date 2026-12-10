@@ -43,24 +43,21 @@ namespace IronBrew2.Obfuscator
 
 		private static string RenameLocals(string code)
 		{
-			HashSet<string> names = new HashSet<string>();
+			List<string> names = new List<string>();
+			HashSet<string> seen = new HashSet<string>();
 
-			foreach (Match m in LocalDecl.Matches(code))
+			void AddName(string name)
 			{
-				foreach (string part in m.Groups[1].Value.Split(','))
-				{
-					string name = part.Trim();
-					if (IsIdentifier(name) && !Keywords.Contains(name))
-						names.Add(name);
-				}
-			}
-
-			foreach (Match m in ForDecl.Matches(code))
-			{
-				string name = m.Groups[1].Value;
-				if (!Keywords.Contains(name))
+				if (IsIdentifier(name) && !Keywords.Contains(name) && seen.Add(name))
 					names.Add(name);
 			}
+
+			foreach (Match m in LocalDecl.Matches(code))
+				foreach (string part in m.Groups[1].Value.Split(','))
+					AddName(part.Trim());
+
+			foreach (Match m in ForDecl.Matches(code))
+				AddName(m.Groups[1].Value);
 
 			if (names.Count == 0)
 				return code;
@@ -80,8 +77,8 @@ namespace IronBrew2.Obfuscator
 				map[name] = replacement;
 			}
 
-			foreach (var pair in map)
-				code = Regex.Replace(code, $@"\b{Regex.Escape(pair.Key)}\b", pair.Value);
+			foreach (string name in names)
+				code = Regex.Replace(code, $@"\b{Regex.Escape(name)}\b", map[name]);
 
 			return code;
 		}

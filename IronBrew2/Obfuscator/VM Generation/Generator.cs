@@ -129,6 +129,7 @@ namespace IronBrew2.Obfuscator.VM_Generation
 		public List<OpMutated> GenerateMutations(List<VOpcode> opcodes)
 		{
 			List<OpMutated> mutated = new List<OpMutated>();
+			int mutationId = 0;
 
 			foreach (VOpcode opc in opcodes)
 			{
@@ -145,6 +146,7 @@ namespace IronBrew2.Obfuscator.VM_Generation
 
 					OpMutated mut = new OpMutated();
 
+					mut.MutationId = mutationId++;
 					mut.Registers = rand;
 					mut.Mutated = opc;
 						
@@ -441,7 +443,7 @@ namespace IronBrew2.Obfuscator.VM_Generation
 				
 				Console.WriteLine("Used " + used.Count + " mutations.");
 				
-				virtuals.AddRange(used);
+				virtuals.AddRange(used.OrderBy(m => m.MutationId));
 			}
 			
 			if (settings.SuperOperators)

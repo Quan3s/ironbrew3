@@ -24,7 +24,7 @@ namespace IronBrew2.Obfuscator
 		public int[] InstructionTypeMapping;
 		public int AsBxBias;
 
-		public static ChunkLayout Create()
+		public static ChunkLayout Create(RandomStream random)
 		{
 			ChunkLayout layout = new ChunkLayout();
 
@@ -35,7 +35,7 @@ namespace IronBrew2.Obfuscator
 				int tag;
 				do
 				{
-					tag = RandomSource.Next(1, 65536);
+					tag = random.Next(1, 65536);
 				} while (!tags.Add(tag));
 
 				layout.ConstantMapping[i] = tag;
@@ -43,18 +43,18 @@ namespace IronBrew2.Obfuscator
 
 			do
 			{
-				layout.EnumMultiplier = RandomSource.Next(1, 32768) * 2 + 1;
+				layout.EnumMultiplier = random.Next(1, 32768) * 2 + 1;
 			} while (layout.EnumMultiplier == 1 || layout.EnumMultiplier == 65535);
 
 			layout.EnumInverse = ModInverse(layout.EnumMultiplier, 65536);
-			layout.EnumOffset = RandomSource.Next(65536);
+			layout.EnumOffset = random.Next(65536);
 
 			layout.InstructionTypeMapping = new[] {0, 1, 2, 3};
-			layout.InstructionTypeMapping.Shuffle();
+			random.Shuffle(layout.InstructionTypeMapping);
 
-			AssignDescriptorLayout(layout);
+			AssignDescriptorLayout(layout, random);
 
-			layout.AsBxBias = RandomSource.Next(0x20000, 0x40000);
+			layout.AsBxBias = random.Next(0x20000, 0x40000);
 
 			return layout;
 		}
@@ -68,7 +68,7 @@ namespace IronBrew2.Obfuscator
 			return packed;
 		}
 
-		private static void AssignDescriptorLayout(ChunkLayout layout)
+		private static void AssignDescriptorLayout(ChunkLayout layout, RandomStream random)
 		{
 			var fields = new List<Tuple<string, int>>
 			{
@@ -77,7 +77,7 @@ namespace IronBrew2.Obfuscator
 				Tuple.Create("mask", 3)
 			};
 
-			fields.Shuffle();
+			random.Shuffle(fields);
 
 			int position = 1;
 			for (int i = 0; i < fields.Count; i++)
@@ -85,7 +85,7 @@ namespace IronBrew2.Obfuscator
 				int size = fields[i].Item2;
 				int remaining = fields.Skip(i + 1).Sum(f => f.Item2);
 				int maxSlack = 8 - (position - 1) - size - remaining;
-				int slack = maxSlack > 0 ? RandomSource.Next(maxSlack + 1) : 0;
+				int slack = maxSlack > 0 ? random.Next(maxSlack + 1) : 0;
 
 				position += slack;
 				int start = position;

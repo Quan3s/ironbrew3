@@ -6,3 +6,6 @@
 2026-12-10T13:02:18.8864798Z	IB3-20261210130218-4BAE32	seed=1	layers=1	input=/workspaces/AKSMP/ironbrew3/Tests/luau/basics.luau
 2026-12-10T13:02:21.5542613Z	IB3-20261210130221-4BAE32	seed=1	layers=1	input=/workspaces/AKSMP/ironbrew3/Tests/luau/closures.luau
 2026-12-10T13:02:24.4259879Z	IB3-20261210130224-4BAE32	seed=1	layers=1	input=/workspaces/AKSMP/ironbrew3/Tests/luau/loops.luau
+2026-12-10T13:19:29.4241452Z	IB3-E1FC34FF73B2866B	seed=1	layers=1	input=/workspaces/AKSMP/ironbrew3/Tests/luau/basics.luau
+2026-12-10T13:19:32.1211013Z	IB3-E1FC34FF73B2866B	seed=1	layers=1	input=/workspaces/AKSMP/ironbrew3/Tests/luau/closures.luau
+2026-12-10T13:19:34.8998375Z	IB3-E1FC34FF73B2866B	seed=1	layers=1	input=/workspaces/AKSMP/ironbrew3/Tests/luau/loops.luau

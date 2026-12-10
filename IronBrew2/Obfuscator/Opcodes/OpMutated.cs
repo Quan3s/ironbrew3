@@ -12,6 +12,7 @@ namespace IronBrew2.Obfuscator.Opcodes
 	/// </summary>
 	public class OpMutated : VOpcode
 	{
+		public int MutationId;
 		public VOpcode Mutated;
 		public int[] Registers;
 

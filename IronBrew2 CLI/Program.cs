@@ -19,7 +19,7 @@ Usage:
 
 Options:
   -o, --output <file>              Output file (default: out.lua)
-  --seed <number>                 Deterministic build seed
+  --seed <value>                  Deterministic build seed (any string, 64-bit)
   --quiet                         Suppress obfuscation progress output
 
   --[no-]control-flow             Enable/disable control-flow transforms
@@ -93,7 +93,7 @@ Examples:
 			string output = "out.lua";
 			bool quiet = false;
 			bool keepTemp = false;
-			int? seed = null;
+			string seed = null;
 			ObfuscationSettings settings = new ObfuscationSettings();
 
 			try
@@ -107,7 +107,7 @@ Examples:
 							output = Require(args, ref i);
 							break;
 						case "--seed":
-							seed = ParseInt(args, ref i);
+							seed = Require(args, ref i);
 							break;
 						case "--quiet":
 							quiet = true;
@@ -249,12 +249,25 @@ Examples:
 					return 1;
 				}
 
-				if (seed.HasValue)
-					RandomSource.Reseed(seed.Value);
+				if (seed != null)
+				{
+					RandomSource.Reseed(seed);
+				}
+				else
+				{
+					string generated = RandomSource.GenerateSeedString();
+					RandomSource.Reseed(generated);
+					if (!quiet)
+						Console.WriteLine("Seed: " + generated);
+				}
 
 				if (string.IsNullOrEmpty(settings.WatermarkId))
-					settings.WatermarkId = "IB3-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" +
-					                       RandomSource.Next(0x100000, 0x1000000).ToString("X6");
+				{
+					settings.WatermarkId = seed != null
+						? "IB3-" + RandomSource.HashSeed(seed).ToString("X16")
+						: "IB3-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" +
+						  RandomSource.Next(0x100000, 0x1000000).ToString("X6");
+				}
 
 				if (!quiet)
 				{
@@ -293,8 +306,10 @@ Examples:
 					Console.WriteLine("Wrote " + output);
 
 					string logPath = Path.Combine(Directory.GetCurrentDirectory(), "ironbrew-builds.log");
+					string seedLabel = (RandomSource.CurrentSeedText ?? "")
+					                    .Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
 					File.AppendAllText(logPath,
-						$"{DateTime.UtcNow:O}\t{settings.WatermarkId}\tseed={RandomSource.CurrentSeed}\t" +
+						$"{DateTime.UtcNow:O}\t{settings.WatermarkId}\tseed={seedLabel}\t" +
 						$"layers={settings.VmLayers}\tinput={Path.GetFullPath(input)}\n");
 
 					return 0;
